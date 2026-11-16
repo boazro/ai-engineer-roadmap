@@ -1,0 +1,21 @@
+[project]
+name = "p00-course-rag-agent"
+version = "0.1.0"
+description = "Project 0: the LangGraph course's final RAG agent, kept as the 'before' snapshot."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Same dependencies the course project used.
+dependencies = [
+    "langchain>=0.3.30",
+    "langchain-chroma>=1.1.0",
+    "langchain-community>=0.4.2",
+    "langchain-ollama>=0.3.10",
+    "langchain-text-splitters>=1.1.3",
+    "langgraph>=0.6.11",
+    "pypdf>=7.1.0",
+    "python-dotenv>=1.2.1",
+]
+
+[tool.uv]
+# A single script, not an installable package.
+package = false

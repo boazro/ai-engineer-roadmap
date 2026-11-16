@@ -7,7 +7,8 @@
 | `packages/` | Shared libraries (`aie-core`, `aie-rag`, `aie-evals`, ...) | Code moves here once a second project needs it |
 | `projects/` | One folder per roadmap project (`p01` ... `p09`) | Learning and experiments; may depend on `packages/`, never on another project |
 | `apps/` | Deployable services (`api`, `web`) | Built from `packages/`; this is the one system that ships |
-| `data/` | Large local datasets | Gitignored |
+| `data/documents/` | Shared source documents (PDFs) used by several projects | Committed; load with `aie_core.paths.document_path()` |
+| `data/local/` | Large or private files | Gitignored |
 | `docs/` | Architecture notes and ADRs | One ADR per significant decision |
 
 ## Dependency direction

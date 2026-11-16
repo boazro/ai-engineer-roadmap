@@ -1,3 +1,6 @@
+# The course snapshot in p00 is kept exactly as written, so hooks skip it.
+exclude: ^projects/p00-course-rag-agent/RAG_Agent\.py$
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -7,7 +10,13 @@ repos:
       - id: check-yaml
       - id: check-toml
       - id: check-added-large-files
+        name: check for added large files (code, 1 MB)
         args: ["--maxkb=1000"]
+        exclude: ^data/documents/
+      - id: check-added-large-files
+        name: check for added large files (shared documents, 20 MB)
+        args: ["--maxkb=20000"]
+        files: ^data/documents/
       - id: detect-private-key
 
   - repo: https://github.com/astral-sh/ruff-pre-commit

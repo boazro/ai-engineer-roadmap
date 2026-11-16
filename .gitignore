@@ -18,10 +18,11 @@ htmlcov/
 .env.*
 !.env.example
 
-# Data and model artifacts (keep small seeds/fixtures only)
-data/**
-!data/README.md
-!data/.gitkeep
+# Data: data/documents/ is committed and shared by all projects.
+# data/local/ is for large or private files that must not be pushed.
+data/local/
+
+# Model artifacts and local vector stores
 *.gguf
 *.safetensors
 chroma_db/

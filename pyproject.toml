@@ -25,7 +25,10 @@ members = ["packages/*", "projects/*"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["data"]
+# p00 is the original course code, kept unchanged as the "before" snapshot.
+extend-exclude = ["data", "projects/p00-course-rag-agent/RAG_Agent.py"]
+# Apply excludes even when files are passed explicitly (pre-commit, editors).
+force-exclude = true
 
 [tool.ruff.lint]
 select = [
@@ -47,7 +50,7 @@ known-first-party = ["aie_*", "p0*"]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
 include = ["packages", "projects"]
-exclude = ["**/.venv", "**/__pycache__", "data"]
+exclude = ["**/.venv", "**/__pycache__", "data", "projects/p00-course-rag-agent"]
 venvPath = "."
 venv = ".venv"
 
