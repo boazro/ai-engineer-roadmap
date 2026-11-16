@@ -1,0 +1,44 @@
+# Shared local infrastructure for all projects.
+# Start: make up    Stop: make down
+#
+# Langfuse is not included: its self-hosted stack (v3) needs ClickHouse, MinIO,
+# Redis, and Postgres of its own. Use the Langfuse Cloud free tier, or run the
+# official compose file from https://github.com/langfuse/langfuse alongside this one.
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    ports:
+      - "6333:6333" # REST
+      - "6334:6334" # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: aie
+      POSTGRES_PASSWORD: aie
+      POSTGRES_DB: aie
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aie -d aie"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    # Redis Stack includes the search module that RedisVL's SemanticCache needs.
+    image: redis/redis-stack-server:7.4.0-v6
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+volumes:
+  qdrant_data:
+  postgres_data:
+  redis_data:

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[project]
+name = "p05-sql-guardrails"
+version = "0.1.0"
+description = "Project 5: Guardrails, text-to-SQL that blocks destructive queries"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aie-core",
+    "aie-guardrails",
+]
+
+[tool.uv.sources]
+aie-core = { workspace = true }
+aie-guardrails = { workspace = true }
