@@ -1,6 +1,6 @@
 # AI Engineer Roadmap: End of 2026
 
-> **Starting point:** LangGraph course completed. The final exercise was [RAG_Agent.py](RAG_Agent.py): a RAG agent with Ollama, Chroma, and a single PDF.
+> **Starting point:** LangGraph course completed. The final exercise was `RAG_Agent.py`: a RAG agent with Ollama, Chroma, and a single PDF.
 > **Goal:** nine short projects (1 to 2 hours each). Each project builds on the previous one, and together they form one system that runs in production and looks good on a resume.
 > **Guiding principle:** measure first, then improve. Every project ends with a number (recall, accuracy, cost, latency), not just "it works".
 
