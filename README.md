@@ -1,6 +1,6 @@
 # AI Engineer Roadmap: End of 2026
 
-> **Starting point:** LangGraph course completed. The final exercise was `RAG_Agent.py`: a RAG agent with Ollama, Chroma, and a single PDF.
+> **Starting point:** LangGraph course completed. The final exercise was [RAG_Agent.py](projects/p00-course-rag-agent/RAG_Agent.py): a RAG agent with Ollama, Chroma, and a single PDF.
 > **Goal:** nine short projects (1 to 2 hours each). Each project builds on the previous one, and together they form one system that runs in production and looks good on a resume.
 > **Guiding principle:** measure first, then improve. Every project ends with a number (recall, accuracy, cost, latency), not just "it works".
 
@@ -10,9 +10,9 @@ A [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/) monore
 
 ```
 ├── packages/        # shared libraries: aie-core, aie-observability, aie-rag, aie-evals, aie-guardrails
-├── projects/        # one folder per project: p01-observability-baseline … p09-finetune-lora
+├── projects/        # one folder per project: p00-course-rag-agent … p09-finetune-lora
 ├── apps/            # deployable services (api, web), from Project 6
-├── data/            # large local datasets (gitignored)
+├── data/documents/  # shared PDFs used by all projects (committed)
 ├── docs/            # architecture and ADRs
 ├── docker-compose.yml   # qdrant, postgres, redis
 └── pyproject.toml       # workspace root + ruff, pyright, pytest config
@@ -32,6 +32,7 @@ make run P=p01-observability-baseline
 
 | # | Project | Key result |
 |---|---|---|
+| 0 | [Course RAG agent (starting point)](projects/p00-course-rag-agent) | — |
 | 1 | [Observability baseline](projects/p01-observability-baseline) | |
 | 2 | [RAG: hybrid, rerank, citations](projects/p02-rag-hybrid) | |
 | 3 | [MCP server](projects/p03-mcp-server) | |
