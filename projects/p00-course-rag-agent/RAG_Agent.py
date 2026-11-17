@@ -30,7 +30,7 @@ embeddings = OllamaEmbeddings(
 # Monorepo change (the only one): read the PDF from the shared data/documents folder.
 pdf_path = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "documents",
-    "Stock_Market_Performance_2024.pdf",
+    "rag_sandbox_test_manual.pdf",
 )
 
 

@@ -4,7 +4,7 @@ Shared source documents, committed to git and used across projects.
 
 | File | Description | Used by |
 |---|---|---|
-| `Stock_Market_Performance_2024.pdf` | Course PDF for the RAG agent (add it here) | p00, p01, p02 |
+| `rag_sandbox_test_manual.pdf` | 3-page synthetic corporate operations manual for a fictional robotics company 
 
 ## Adding a document
 

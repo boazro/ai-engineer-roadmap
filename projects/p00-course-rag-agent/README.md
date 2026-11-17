@@ -8,8 +8,16 @@ It is kept **as written**, so later projects have a visible starting point to me
 
 ```bash
 ollama pull llama3.2 && ollama pull nomic-embed-text
-# put Stock_Market_Performance_2024.pdf in data/documents/
+# data/documents/ must contain rag_sandbox_test_manual.pdf
 uv run --package p00-course-rag-agent python projects/p00-course-rag-agent/RAG_Agent.py
+```
+
+## The 1.x version
+
+[`rag_agent_v1.py`](rag_agent_v1.py) is the same agent rewritten for LangChain/LangGraph 1.x. Ingestion, tool and prompt are unchanged; the hand-written `StateGraph` is replaced by `create_agent`, tool-call logging moves into a `wrap_tool_call` middleware, and `ModelCallLimitMiddleware` caps the loop at 10 model calls per question. The known issues below still apply to it.
+
+```bash
+uv run --package p00-course-rag-agent python projects/p00-course-rag-agent/rag_agent_v1.py
 ```
 
 ## Known issues (fixed in later projects)
