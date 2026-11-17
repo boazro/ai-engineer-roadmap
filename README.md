@@ -32,7 +32,7 @@ make run P=p01-observability-baseline
 
 | # | Project | Key result |
 |---|---|---|
-| 0 | [Course RAG agent (starting point)](projects/p00-course-rag-agent) | — |
+| 0 | [Course RAG agent (starting point)](projects/p00-course-rag-agent) | ✅ Upgraded to LangChain/LangGraph 1.x: [`rag_agent_v1.py`](projects/p00-course-rag-agent/rag_agent_v1.py) (`create_agent` + middleware) |
 | 1 | [Observability baseline](projects/p01-observability-baseline) | |
 | 2 | [RAG: hybrid, rerank, citations](projects/p02-rag-hybrid) | |
 | 3 | [MCP server](projects/p03-mcp-server) | |
@@ -69,7 +69,7 @@ The recommendation this roadmap is based on covers six good topics, but its orig
 
 | Area | Primary choice | Alternatives to know | Why |
 |---|---|---|---|
-| Orchestration | **LangGraph 1.x** + LangChain 1.x (`create_agent`, middleware) | Claude Agent SDK, OpenAI Agents SDK, PydanticAI | LangGraph is the standard for stateful agents; upgrade from 0.x to 1.x |
+| Orchestration | **LangGraph 1.x** + LangChain 1.x (`create_agent`, middleware) | Claude Agent SDK, OpenAI Agents SDK, PydanticAI | LangGraph is the standard for stateful agents; upgrade from 0.x to 1.x ✅ (done in p00) |
 | Local models | **Ollama** (`qwen3:8b` is good at tool calling, `llama3.2`) | MLX-LM (fast on Mac) | Free, suited for development |
 | Cloud models | **Claude** (`claude-haiku-5-5` is cheap, `claude-sonnet-5-5` is stronger) | Gemini and Groq (free tiers) | Production has no Ollama; costs cents |
 | Model gateway | **LiteLLM** | OpenRouter | One interface for all providers, cost tracking, fallback |
