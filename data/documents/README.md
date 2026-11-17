@@ -4,7 +4,7 @@ Shared source documents, committed to git and used across projects.
 
 | File | Description | Used by |
 |---|---|---|
-| `rag_sandbox_test_manual.pdf` | 3-page synthetic corporate operations manual for a fictional robotics company 
+| `rag_sandbox_test_manual.pdf` | 4-page synthetic corporate operations manual for a fictional robotics company, built for testing RAG pipelines | p00, p01, p02 |
 
 ## Adding a document
 
