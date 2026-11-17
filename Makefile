@@ -1,4 +1,4 @@
-.PHONY: help setup lint format typecheck test check up down run
+.PHONY: help setup lint format typecheck test check up down run langfuse-up langfuse-down
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -29,6 +29,12 @@ up: ## Start local infra (qdrant, postgres, redis)
 down: ## Stop local infra
 	docker compose down
 
-F ?= agent.py
+langfuse-up: ## Start self-hosted Langfuse (UI: http://localhost:3000)
+	docker compose -f infra/langfuse/docker-compose.yml -p langfuse up -d
+
+langfuse-down: ## Stop self-hosted Langfuse
+	docker compose -f infra/langfuse/docker-compose.yml -p langfuse down
+
+F ?= rag_agent_v$(shell echo $(P) | sed -E 's/^p0*([0-9]+).*/\1/').py
 run: ## Run a project script: make run P=p01-observability-baseline [F=eval.py]
 	uv run --package $(P) python projects/$(P)/$(F)

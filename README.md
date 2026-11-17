@@ -79,7 +79,7 @@ The recommendation this roadmap is based on covers six good topics, but its orig
 | Document parsing | **Docling** | Unstructured, PyMuPDF | Extracts tables and structure from PDFs |
 | Reranking | **FlashRank** or `BAAI/bge-reranker-v2-m3` | Cohere Rerank (trial key) | Runs locally for free |
 | Tool protocol | **MCP** (`FastMCP`, `langchain-mcp-adapters`) | A2A for agent-to-agent communication | The 2025–2026 standard |
-| Observability | **Langfuse** (open source, free cloud or self-hosted) | LangSmith (free tier), Arize Phoenix | Traces, costs, datasets, human annotations |
+| Observability | **Langfuse** (open source, free cloud or self-hosted) | LangSmith (free tier), Arize Phoenix | Traces, costs, datasets, human annotations. Not tied to LangChain, and accepts OpenTelemetry, so learn the OTel concepts (trace, span, attributes) along the way |
 | Evals | **DeepEval** or **promptfoo** + pytest | Ragas, Inspect AI, LangSmith evals | promptfoo is convenient for JS developers and includes red-teaming |
 | Guardrails | **sqlglot** + DB permissions + **Llama Guard** (via Ollama) | NeMo Guardrails, Guardrails AI, Presidio (PII) | Protection in several layers |
 | Caching | **Redis** + **RedisVL** `SemanticCache` | LiteLLM caching, provider prompt caching | The common tool |
@@ -107,7 +107,7 @@ These are the exact points the next projects address:
 ai-engineering-portfolio/
 ├── README.md               # architecture, metrics table, link to demo
 ├── pyproject.toml          # uv workspace
-├── docker-compose.yml      # qdrant, postgres, redis, langfuse
+├── docker-compose.yml      # qdrant, postgres, redis (Langfuse runs from its own compose file)
 ├── 01_baseline/
 ├── 02_rag/
 ├── ...
@@ -127,9 +127,9 @@ ai-engineering-portfolio/
 - **Answer metric:** a simple LLM-as-judge (correct / partial / wrong).
 
 **Steps:**
-1. `docker compose up` for Langfuse (or a cloud account), and connect it with `CallbackHandler`.
+1. Open a Langfuse Cloud free account (or run Langfuse's official compose file), and connect it with `CallbackHandler`.
 2. Fix ingestion: a deterministic ID for each chunk (a hash of its content), and a check whether the collection already exists.
-3. A `golden.jsonl` file and an `eval.py` script that prints a results table.
+3. A `golden_set.json` file and an `eval.py` script that prints a results table.
 
 **Done when:** you have a number, for example "recall@5 = 0.62, accuracy = 55%". Every following project compares itself to it.
 

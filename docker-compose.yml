@@ -1,9 +1,8 @@
 # Shared local infrastructure for all projects.
 # Start: make up    Stop: make down
 #
-# Langfuse is not included: its self-hosted stack (v3) needs ClickHouse, MinIO,
-# Redis, and Postgres of its own. Use the Langfuse Cloud free tier, or run the
-# official compose file from https://github.com/langfuse/langfuse alongside this one.
+# Langfuse runs as its own stack (ClickHouse, MinIO, Redis, Postgres):
+# infra/langfuse/docker-compose.yml, started with `make langfuse-up`.
 
 services:
   qdrant:
