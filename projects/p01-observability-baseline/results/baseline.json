@@ -1,0 +1,202 @@
+[
+  {
+    "id":"q01",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Aetheris Autonomous Systems was founded in Zurich, Switzerland in March 2019."
+  },
+  {
+    "id":"q02",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The two co-founders of Aetheris Autonomous Systems are Dr. Elena Vance and Marcus Thorne."
+  },
+  {
+    "id":"q03",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Aetheris's original business focus before its 2022 pivot was agricultural drone telemetry."
+  },
+  {
+    "id":"q04",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Based on the retrieved information, the global hub that serves as Aetheris's APAC Supply Chain center is Singapore."
+  },
+  {
+    "id":"q05",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Based on the retrieved information, Aetheris achieved operational profitability in Q4 2025."
+  },
+  {
+    "id":"q06",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":0.5,
+    "answer":"Based on the retrieved information, all Aetheris AMRs use the proprietary AetherOS v4.2 kernel. Additionally, they utilize solid-state LiDAR combined with stereo vision cameras."
+  },
+  {
+    "id":"q07",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The maximum payload capacity of the Strider-S1 is 150 kg. The 0-80% charging time of the Strider-S1 is 28 minutes."
+  },
+  {
+    "id":"q08",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The unit MSRP of the Valkyrie-H9 is $89,900, and the battery runtime is 9.5 hours."
+  },
+  {
+    "id":"q09",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":0.5,
+    "answer":"Based on the retrieved information, the Valkyrie-H9 operates in sub-zero environments due to its hardware components, specifically:\n\n1. Heated lithium-titanate (LTO) battery cells, which enable the unit to function at temperatures as low as -30\u00b0C.\n2. Hermetically sealed actuators, which prevent damage from extreme cold temperatures.\n\nThese components are designed to ensure the Valkyrie-H9 can operate reliably in cold storage environments, whereas other models, such as the Strider-S1 and Titan-M4, are not certified for sub-zero temperatures and may have their warranties voided."
+  },
+  {
+    "id":"q10",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"If a standard Titan-M4 is deployed in a sub-zero zone, the hardware warranty will be voided immediately. According to Document 1, \"Deploying standard Titan-M4 units in sub-zero zones voids the hardware warranty immediately.\" This is because the Titan-M4 is only rated for temperatures between 0\u00b0C and 45\u00b0C, and not for sub-zero environments. The Valkyrie-H9, on the other hand, is certified for sub-zero environments and is the recommended model for such conditions."
+  },
+  {
+    "id":"q11",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Based on the retrieved document, 28% of FY 2025 revenue came from software subscriptions, and the software product is called AetherCloud Fleet Manager."
+  },
+  {
+    "id":"q12",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Based on the retrieved information, gross margins expanded by 410 basis points in FY 2025, resulting in a gross margin of 54.8%. This expansion was driven by localized battery assembly in Singapore, which contributed to the growth."
+  },
+  {
+    "id":"q13",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"Based on Document 3, the EMEA region had a year-over-year growth rate of 54.2% in FY 2025, with $44.8M in revenue and 2,890 active deployed units."
+  },
+  {
+    "id":"q14",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"This prompt does not seem to be related to the stock market performance data, but rather appears to be a question about Aetheris employees. However, I can still attempt to provide a response in the requested format, as I don't have any information about Aetheris employees.\n\n{\"name\":\"retriever_tool\",\"parameters\":{\"query\":\"Aetheris employees required to work on-site five days a week\"}}"
+  },
+  {
+    "id":"q15",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Based on the retrieved information, the annual home-office ergonomic stipend for full-time employees is $1,250 USD (or local currency equivalent), which resets on January 1 and does not roll over into the next calendar year."
+  },
+  {
+    "id":"q16",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Based on the retrieved information, the path deviation threshold that triggers a Code Amber alert is 15 cm. According to Document 1, Section 4.2 Incident Escalation Protocol, Code Amber (Navigation Drift) is triggered when an Autonomous Mobile Robot (AMR) deviates from its mapped path by more than 15 cm without collision."
+  },
+  {
+    "id":"q17",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Based on the retrieved information, a Code Red safety interlock breach is triggered by the following events:\n\n1. LiDAR obstruction failure\n2. Thermal runaway warnings above 68\u00b0C\n3. Physical impact\n\nThese events cause the AMR to execute an immediate emergency stop (E-Stop) and route an automated incident ticket to the Zurich Safety Engineering team within 30 seconds."
+  },
+  {
+    "id":"q18",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"Based on the retrieved information, the facility needs an AMR with at least 2,000 kg payload capacity that can operate at -25\u00b0C. According to Document 2, the Valkyrie-H9 AMR has a maximum payload capacity of 2,500 kg and can operate in sub-zero environments, making it suitable for the facility's requirements.\n\nThe unit price of the Valkyrie-H9 AMR is $89,900, as mentioned in Document 2."
+  },
+  {
+    "id":"q19",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The charging time for the Aetheris AMR certified for sub-zero temperatures, the Valkyrie-H9, is 55 minutes for 0-80% charging."
+  },
+  {
+    "id":"q20",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The Aetheris hub that is both the Global HQ and the location of the Safety Engineering team that receives Code Red incident tickets is Zurich."
+  },
+  {
+    "id":"q21",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"According to Document 2, Section 3. Financial Performance & Regional Breakdown (FY 2025), hardware sales accounted for 62% of total revenue, with a revenue of $114.9 million (81.4M - 28% software subscriptions and 10% maintenance contracts)."
+  },
+  {
+    "id":"q22",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"{\"name\":\"retriever_tool\",\"\"parameters\":{\"query\": \"Aetheris engineering and hardware R&D hubs outside Switzerland 3-2 hybrid schedule exclusion\"}}"
+  },
+  {
+    "id":"q23",
+    "type":"unanswerable",
+    "recall@5":null,
+    "keywords":null,
+    "judge":0.5,
+    "answer":"Unfortunately, I was unable to find information on the current CEO of Aetheris Autonomous Systems in the provided documents. The documents do not mention the current CEO, but they do provide information on the company's leadership, including the appointment of Sarah Jenkins as Chief Financial Officer in January 2025."
+  },
+  {
+    "id":"q24",
+    "type":"unanswerable",
+    "recall@5":null,
+    "keywords":null,
+    "judge":0.5,
+    "answer":"I was unable to find the maximum travel speed of the Strider-S1 in the provided documents. However, I can tell you that the Strider-S1 has a maximum payload capacity of 150 kg and a runtime of 14.5 hours."
+  },
+  {
+    "id":"q25",
+    "type":"unanswerable",
+    "recall@5":null,
+    "keywords":null,
+    "judge":0.5,
+    "answer":"Based on the retrieved information, I was unable to find the specific revenue generated by Aetheris in Latin America during FY 2025. However, I can tell you that the company achieved operational profitability in Q4 2025, reporting annual recurring revenue (ARR) of $184.5 million, up from $112.0 million in FY 2024. \n\nThe document does not provide a separate breakdown of revenue by region for FY 2025. However, it does provide a regional breakdown of revenue for FY 2024, which shows that the Asia-Pacific (APAC) region had the highest year-over-year percentage growth at +78.9%, with 1,450 active deployed units."
+  }
+]

@@ -14,10 +14,11 @@ What changed is how the agent is built:
     * `ModelCallLimitMiddleware` stops a run that keeps calling the model (the original loop
       had no upper bound).
 
-The known issues listed in README.md (non-idempotent ingestion, no memory, etc.) are kept on
-purpose; they are fixed in later projects.
+p01 also makes ingestion idempotent (deterministic chunk IDs). The other known issues listed in
+p00's README (no memory, etc.) are kept on purpose; they are fixed in later projects.
 """
 
+import hashlib
 import os
 from typing import Any
 
@@ -71,13 +72,20 @@ pages_split = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
 )
 
 os.makedirs(PERSIST_DIRECTORY, exist_ok=True)
-vectorstore = Chroma.from_documents(
-    documents=pages_split,
-    embedding=OllamaEmbeddings(model=EMBED_MODEL_NAME),
+vectorstore = Chroma(
+    embedding_function=OllamaEmbeddings(model=EMBED_MODEL_NAME),
     persist_directory=PERSIST_DIRECTORY,
     collection_name=COLLECTION_NAME,
 )
-print("Created ChromaDB vector store!")
+# p01: idempotent ingestion. Each chunk's ID is a hash of its page + text, and Chroma upserts by
+# ID, so running the script again overwrites the same chunks instead of adding duplicates
+# (duplicates would fill the top-5 with copies and distort recall@5).
+chunk_ids = [
+    hashlib.sha256(f"{doc.metadata.get('page')}:{doc.page_content}".encode()).hexdigest()
+    for doc in pages_split
+]
+vectorstore.add_documents(pages_split, ids=chunk_ids)
+print(f"ChromaDB vector store ready: {vectorstore._collection.count()} chunks")  # pyright: ignore[reportPrivateUsage]
 
 retriever = vectorstore.as_retriever(search_type="similarity", search_kwargs={"k": 5})
 
