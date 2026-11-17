@@ -1,18 +1,12 @@
-[build-system]
-requires = ["uv_build>=0.12,<0.13"]
-build-backend = "uv_build"
-
 [project]
 name = "p03-mcp-server"
 version = "0.1.0"
 description = "Project 3: MCP, exposing the RAG as a standard tool"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = [
-    "aie-core",
-    "aie-rag",
-]
+# Add this project's own dependencies here (copy-forward: see docs/architecture.md).
+dependencies = []
 
-[tool.uv.sources]
-aie-core = { workspace = true }
-aie-rag = { workspace = true }
+[tool.uv]
+# Plain scripts, not an installable package.
+package = false

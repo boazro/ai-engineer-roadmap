@@ -9,8 +9,7 @@
 A [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/) monorepo: one lockfile, one virtual environment, one folder per project. See [docs/architecture.md](docs/architecture.md) for the rules.
 
 ```
-├── packages/        # shared libraries: aie-core, aie-observability, aie-rag, aie-evals, aie-guardrails
-├── projects/        # one folder per project: p00-course-rag-agent … p09-finetune-lora
+├── projects/        # one self-contained folder per project, each a copy of the previous one (p00 … p09)
 ├── apps/            # deployable services (api, web), from Project 6
 ├── data/documents/  # shared PDFs used by all projects (committed)
 ├── docs/            # architecture and ADRs
@@ -25,8 +24,10 @@ cp .env.example .env
 make setup     # uv sync --all-packages + pre-commit hooks
 make check     # lint, format check, typecheck, tests (same as CI)
 make up        # start qdrant, postgres, redis
-make run P=p01-observability-baseline
+make run P=p01-observability-baseline   # runs projects/p01-observability-baseline/agent.py
 ```
+
+New project? Copy the previous one forward (the `cp` command is in each project's README), then change only what that project teaches.
 
 ## Progress
 

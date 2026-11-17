@@ -4,14 +4,20 @@
 
 **Builds on:** p06
 
-**Shared packages:** `aie-core`, `aie-observability`, `aie-evals`
-
 **Done when:** a log-derived dataset, a judge with known human agreement, and CI that blocks regressions.
+
+## Start
+
+Copy the previous project's code in, copy its `dependencies` into this project's `pyproject.toml`, and change only what this project teaches:
+
+```bash
+cp projects/p06-production-deploy/*.py projects/p07-evals-from-logs/
+```
 
 ## Run
 
 ```bash
-uv run --package p07-evals-from-logs python -m p07_evals_from_logs
+uv run --package p07-evals-from-logs python projects/p07-evals-from-logs/agent.py
 ```
 
 ## Results

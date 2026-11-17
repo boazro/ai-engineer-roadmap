@@ -4,14 +4,20 @@
 
 **Builds on:** p02
 
-**Shared packages:** `aie-core`, `aie-rag`
-
 **Done when:** the same tool works in Claude Desktop and in your agent without code changes.
+
+## Start
+
+Copy the previous project's code in, copy its `dependencies` into this project's `pyproject.toml`, and change only what this project teaches:
+
+```bash
+cp projects/p02-rag-hybrid/*.py projects/p03-mcp-server/
+```
 
 ## Run
 
 ```bash
-uv run --package p03-mcp-server python -m p03_mcp_server
+uv run --package p03-mcp-server python projects/p03-mcp-server/agent.py
 ```
 
 ## Results

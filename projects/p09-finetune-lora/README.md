@@ -4,14 +4,16 @@
 
 **Builds on:** p05, p07
 
-**Shared packages:** `aie-core`, `aie-evals`
-
 **Done when:** a base → fine-tuned → Claude benchmark table and a public model on HF Hub.
+
+## Start
+
+Mostly new code (fine-tuning runs on Colab/Kaggle). Copy only the pieces you need, e.g. the text-to-SQL eval from p05 or p07, and add their dependencies to this project's `pyproject.toml`.
 
 ## Run
 
 ```bash
-uv run --package p09-finetune-lora python -m p09_finetune_lora
+uv run --package p09-finetune-lora python projects/p09-finetune-lora/benchmark.py
 ```
 
 ## Results
