@@ -19,7 +19,8 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["packages/*", "projects/*"]
+# Each project is self-contained (copy-forward): no shared packages. See docs/architecture.md.
+members = ["projects/*"]
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
@@ -42,21 +43,18 @@ select = [
     "RUF", # ruff-specific
 ]
 
-[tool.ruff.lint.isort]
-known-first-party = ["aie_*", "p0*"]
-
 # ---------------------------------------------------------------- pyright
 [tool.pyright]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
-include = ["packages", "projects"]
+include = ["projects"]
 exclude = ["**/.venv", "**/__pycache__", "data", "projects/p00-course-rag-agent"]
 venvPath = "."
 venv = ".venv"
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-# importlib mode lets every member keep a plain `tests/` folder
-# without test-module name collisions across the monorepo.
+# importlib mode lets every project keep its own test_*.py files (often with the same
+# names, since each project is a copy of the previous one) without module name collisions.
 addopts = ["--import-mode=importlib", "-ra"]
-testpaths = ["packages", "projects"]
+testpaths = ["projects"]

@@ -17,8 +17,8 @@ format: ## Format and auto-fix with ruff
 typecheck: ## Type-check with pyright
 	uv run pyright
 
-test: ## Run all tests
-	uv run pytest
+test: ## Run all tests (passes when no project has tests yet)
+	uv run pytest || [ $$? -eq 5 ]
 
 check: lint typecheck test ## Run everything CI runs
 	uv run ruff format --check .
@@ -29,5 +29,6 @@ up: ## Start local infra (qdrant, postgres, redis)
 down: ## Stop local infra
 	docker compose down
 
-run: ## Run one project: make run P=p01-observability-baseline
-	uv run --package $(P) python -m $(subst -,_,$(P))
+F ?= agent.py
+run: ## Run a project script: make run P=p01-observability-baseline [F=eval.py]
+	uv run --package $(P) python projects/$(P)/$(F)

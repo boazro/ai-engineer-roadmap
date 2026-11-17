@@ -4,14 +4,20 @@
 
 **Builds on:** p03
 
-**Shared packages:** `aie-core`, `aie-observability`
-
 **Done when:** the agent resumes after a restart mid-approval and remembers earlier conversations.
+
+## Start
+
+Copy the previous project's code in, copy its `dependencies` into this project's `pyproject.toml`, and change only what this project teaches:
+
+```bash
+cp projects/p03-mcp-server/*.py projects/p04-agent-memory-hitl/
+```
 
 ## Run
 
 ```bash
-uv run --package p04-agent-memory-hitl python -m p04_agent_memory_hitl
+uv run --package p04-agent-memory-hitl python projects/p04-agent-memory-hitl/agent.py
 ```
 
 ## Results

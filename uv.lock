@@ -5,11 +5,6 @@ requires-python = "==3.12.*"
 [manifest]
 members = [
     "ai-engineer-roadmap",
-    "aie-core",
-    "aie-evals",
-    "aie-guardrails",
-    "aie-observability",
-    "aie-rag",
     "p00-course-rag-agent",
     "p01-observability-baseline",
     "p02-rag-hybrid",
@@ -44,55 +39,6 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.12" },
 ]
-
-[[package]]
-name = "aie-core"
-version = "0.1.0"
-source = { editable = "packages/aie-core" }
-
-[[package]]
-name = "aie-evals"
-version = "0.1.0"
-source = { editable = "packages/aie-evals" }
-dependencies = [
-    { name = "aie-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "aie-core", editable = "packages/aie-core" }]
-
-[[package]]
-name = "aie-guardrails"
-version = "0.1.0"
-source = { editable = "packages/aie-guardrails" }
-dependencies = [
-    { name = "aie-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "aie-core", editable = "packages/aie-core" }]
-
-[[package]]
-name = "aie-observability"
-version = "0.1.0"
-source = { editable = "packages/aie-observability" }
-dependencies = [
-    { name = "aie-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "aie-core", editable = "packages/aie-core" }]
-
-[[package]]
-name = "aie-rag"
-version = "0.1.0"
-source = { editable = "packages/aie-rag" }
-dependencies = [
-    { name = "aie-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "aie-core", editable = "packages/aie-core" }]
 
 [[package]]
 name = "aiohappyeyeballs"
@@ -1259,145 +1205,47 @@ requires-dist = [
 [[package]]
 name = "p01-observability-baseline"
 version = "0.1.0"
-source = { editable = "projects/p01-observability-baseline" }
-dependencies = [
-    { name = "aie-core" },
-    { name = "aie-evals" },
-    { name = "aie-observability" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aie-core", editable = "packages/aie-core" },
-    { name = "aie-evals", editable = "packages/aie-evals" },
-    { name = "aie-observability", editable = "packages/aie-observability" },
-]
+source = { virtual = "projects/p01-observability-baseline" }
 
 [[package]]
 name = "p02-rag-hybrid"
 version = "0.1.0"
-source = { editable = "projects/p02-rag-hybrid" }
-dependencies = [
-    { name = "aie-core" },
-    { name = "aie-evals" },
-    { name = "aie-rag" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aie-core", editable = "packages/aie-core" },
-    { name = "aie-evals", editable = "packages/aie-evals" },
-    { name = "aie-rag", editable = "packages/aie-rag" },
-]
+source = { virtual = "projects/p02-rag-hybrid" }
 
 [[package]]
 name = "p03-mcp-server"
 version = "0.1.0"
-source = { editable = "projects/p03-mcp-server" }
-dependencies = [
-    { name = "aie-core" },
-    { name = "aie-rag" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aie-core", editable = "packages/aie-core" },
-    { name = "aie-rag", editable = "packages/aie-rag" },
-]
+source = { virtual = "projects/p03-mcp-server" }
 
 [[package]]
 name = "p04-agent-memory-hitl"
 version = "0.1.0"
-source = { editable = "projects/p04-agent-memory-hitl" }
-dependencies = [
-    { name = "aie-core" },
-    { name = "aie-observability" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aie-core", editable = "packages/aie-core" },
-    { name = "aie-observability", editable = "packages/aie-observability" },
-]
+source = { virtual = "projects/p04-agent-memory-hitl" }
 
 [[package]]
 name = "p05-sql-guardrails"
 version = "0.1.0"
-source = { editable = "projects/p05-sql-guardrails" }
-dependencies = [
-    { name = "aie-core" },
-    { name = "aie-guardrails" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aie-core", editable = "packages/aie-core" },
-    { name = "aie-guardrails", editable = "packages/aie-guardrails" },
-]
+source = { virtual = "projects/p05-sql-guardrails" }
 
 [[package]]
 name = "p06-production-deploy"
 version = "0.1.0"
-source = { editable = "projects/p06-production-deploy" }
-dependencies = [
-    { name = "aie-core" },
-    { name = "aie-evals" },
-    { name = "aie-observability" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aie-core", editable = "packages/aie-core" },
-    { name = "aie-evals", editable = "packages/aie-evals" },
-    { name = "aie-observability", editable = "packages/aie-observability" },
-]
+source = { virtual = "projects/p06-production-deploy" }
 
 [[package]]
 name = "p07-evals-from-logs"
 version = "0.1.0"
-source = { editable = "projects/p07-evals-from-logs" }
-dependencies = [
-    { name = "aie-core" },
-    { name = "aie-evals" },
-    { name = "aie-observability" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aie-core", editable = "packages/aie-core" },
-    { name = "aie-evals", editable = "packages/aie-evals" },
-    { name = "aie-observability", editable = "packages/aie-observability" },
-]
+source = { virtual = "projects/p07-evals-from-logs" }
 
 [[package]]
 name = "p08-semantic-cache"
 version = "0.1.0"
-source = { editable = "projects/p08-semantic-cache" }
-dependencies = [
-    { name = "aie-core" },
-    { name = "aie-evals" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aie-core", editable = "packages/aie-core" },
-    { name = "aie-evals", editable = "packages/aie-evals" },
-]
+source = { virtual = "projects/p08-semantic-cache" }
 
 [[package]]
 name = "p09-finetune-lora"
 version = "0.1.0"
-source = { editable = "projects/p09-finetune-lora" }
-dependencies = [
-    { name = "aie-core" },
-    { name = "aie-evals" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aie-core", editable = "packages/aie-core" },
-    { name = "aie-evals", editable = "packages/aie-evals" },
-]
+source = { virtual = "projects/p09-finetune-lora" }
 
 [[package]]
 name = "packaging"
