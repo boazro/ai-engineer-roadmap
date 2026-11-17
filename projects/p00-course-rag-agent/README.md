@@ -14,10 +14,10 @@ uv run --package p00-course-rag-agent python projects/p00-course-rag-agent/RAG_A
 
 ## The 1.x version
 
-[`rag_agent_v1.py`](rag_agent_v1.py) is the same agent rewritten for LangChain/LangGraph 1.x. Ingestion, tool and prompt are unchanged; the hand-written `StateGraph` is replaced by `create_agent`, tool-call logging moves into a `wrap_tool_call` middleware, and `ModelCallLimitMiddleware` caps the loop at 10 model calls per question. The known issues below still apply to it.
+[`rag_agent_v0.py`](rag_agent_v0.py) is the same agent rewritten for LangChain/LangGraph 1.x. Ingestion, tool and prompt are unchanged; the hand-written `StateGraph` is replaced by `create_agent`, tool-call logging moves into a `wrap_tool_call` middleware, and `ModelCallLimitMiddleware` caps the loop at 10 model calls per question. The known issues below still apply to it.
 
 ```bash
-uv run --package p00-course-rag-agent python projects/p00-course-rag-agent/rag_agent_v1.py
+uv run --package p00-course-rag-agent python projects/p00-course-rag-agent/rag_agent_v0.py
 ```
 
 ## Known issues (fixed in later projects)

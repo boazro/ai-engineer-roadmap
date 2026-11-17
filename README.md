@@ -24,7 +24,7 @@ cp .env.example .env
 make setup     # uv sync --all-packages + pre-commit hooks
 make check     # lint, format check, typecheck, tests (same as CI)
 make up        # start qdrant, postgres, redis
-make run P=p01-observability-baseline   # runs projects/p01-observability-baseline/agent.py
+make run P=p01-observability-baseline   # runs projects/p01-observability-baseline/rag_agent_v1.py
 ```
 
 New project? Copy the previous one forward (the `cp` command is in each project's README), then change only what that project teaches.
@@ -33,7 +33,7 @@ New project? Copy the previous one forward (the `cp` command is in each project'
 
 | # | Project | Key result |
 |---|---|---|
-| 0 | [Course RAG agent (starting point)](projects/p00-course-rag-agent) | ✅ Upgraded to LangChain/LangGraph 1.x: [`rag_agent_v1.py`](projects/p00-course-rag-agent/rag_agent_v1.py) (`create_agent` + middleware) |
+| 0 | [Course RAG agent (starting point)](projects/p00-course-rag-agent) | ✅ Upgraded to LangChain/LangGraph 1.x: [`rag_agent_v0.py`](projects/p00-course-rag-agent/rag_agent_v0.py) (`create_agent` + middleware) |
 | 1 | [Observability baseline](projects/p01-observability-baseline) | |
 | 2 | [RAG: hybrid, rerank, citations](projects/p02-rag-hybrid) | |
 | 3 | [MCP server](projects/p03-mcp-server) | |
