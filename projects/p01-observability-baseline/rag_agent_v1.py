@@ -51,11 +51,14 @@ PDF_PATH = os.path.join(HERE, "..", "..", "data", "documents", "rag_sandbox_test
 PERSIST_DIRECTORY = os.path.join(HERE, "chroma_db")
 COLLECTION_NAME = "stock_market"
 
+# p01: the course prompt described a "Stock Market Performance in 2024" PDF, but the document is
+# Aetheris Autonomous Systems' company manual, so the model sometimes judged questions off-topic
+# and answered without searching. See README.md "Prompt fix" for the before/after results.
 SYSTEM_PROMPT = """
-You are an intelligent AI assistant who answers questions about Stock Market Performance in 2024 based on the PDF document loaded into your knowledge base.
-Use the retriever tool available to answer questions about the stock market performance data. You can make multiple calls if needed.
-If you need to look up some information before asking a follow up question, you are allowed to do that!
-Please always cite the specific parts of the documents you use in your answers.
+You answer questions about Aetheris Autonomous Systems using its company manual (company overview, products, finances, HR policies, safety protocols).
+Always call the retriever tool before answering. Call it again with a different query if the first results don't cover every part of the question.
+Answer only from the retrieved text. If the answer is not there, say that the document does not contain this information.
+Cite the section you used.
 """  # noqa: E501
 
 

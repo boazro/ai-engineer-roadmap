@@ -1,0 +1,202 @@
+[
+  {
+    "id":"q01",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Aetheris Autonomous Systems was founded in Zurich, Switzerland in March 2019."
+  },
+  {
+    "id":"q02",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The two co-founders of Aetheris Autonomous Systems are Dr. Elena Vance and Marcus Thorne. (Section 1.1 Corporate Overview & Leadership)"
+  },
+  {
+    "id":"q03",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"{\"type\":\"function\",\"function\":{\"name\":\"retriever_tool\",\"query\":\"Aetheris original business focus before 2022 pivot\"}}"
+  },
+  {
+    "id":"q04",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The global hub that serves as Aetheris's APAC Supply Chain center is Singapore."
+  },
+  {
+    "id":"q05",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Aetheris achieved operational profitability in Q4 2025."
+  },
+  {
+    "id":"q06",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":0.5,
+    "answer":"The operating system kernel used by all Aetheris AMRs is AetherOS v4.2. The sensors used by all Aetheris AMRs include solid-state LiDAR combined with stereo vision cameras."
+  },
+  {
+    "id":"q07",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"{\"name\":\"retriever_tool\",\"query\":\"maximum payload Strider-S1 and 0-80% charging time Strider-S1\"}}"
+  },
+  {
+    "id":"q08",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The unit MSRP of the Valkyrie-H9 is $89,900, and the battery runtime is 9.5 hours."
+  },
+  {
+    "id":"q09",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The Valkyrie-H9 operates in sub-zero environments due to its heated lithium-titanate (LTO) battery cells and hermetically sealed actuators, which enable it to function continuously at temperatures down to -30\u00b0C. (Aetheris Corp - RAG Test Document v2.4 Page 2 of 4)"
+  },
+  {
+    "id":"q10",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":0.0,
+    "answer":"If a standard Titan-M4 is deployed in a sub-zero zone, the hardware warranty is immediately voided. This is stated in section 2.1 Cold-Storage Operating Constraints of the Aetheris Corp RAG Test Document v2.4, which specifies that the Valkyrie-H9 is the only model certified for sub-zero environments, with a temperature rating down to -30\u00b0C."
+  },
+  {
+    "id":"q11",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"According to Document 1, Section 3. Financial Performance & Regional Breakdown (FY 2025), 28% of FY 2025 revenue came from software subscriptions, specifically AetherCloud Fleet Manager.\n\nThe percentage of revenue from software subscriptions is 28%, while the percentage of revenue from hardware sales is 62%."
+  },
+  {
+    "id":"q12",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The gross margins of Aetheris Autonomous Systems expanded by 410 basis points to 54.8% in FY 2025, driven by localized battery assembly in Singapore.\n\nSection used: Document 3, Financial Performance & Regional Breakdown (FY 2025)"
+  },
+  {
+    "id":"q13",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"The document does not contain the specific information on EMEA's FY 2025 revenue and year-over-year growth rate. However, it does mention that the region had a 54.2% year-over-year growth rate in FY 2025, with 2,890 active deployed units."
+  },
+  {
+    "id":"q14",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"{\"name\":\"retriever_tool\",\"query\":\"Aetheris employees required to work on-site five days a week HR policies safety protocols company overview\"}}"
+  },
+  {
+    "id":"q15",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The annual home-office ergonomic stipend for full-time employees is $1,250 USD (or local currency equivalent), which resets on January 1 and does not roll over into the next calendar year.\n\nDocument 1, Section 4.1"
+  },
+  {
+    "id":"q16",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":0.5,
+    "answer":"The path deviation threshold that triggers a Code Amber alert is 15 cm. \n\nSection 4.2 Incident Escalation Protocol (Code Amber vs. Code Red)"
+  },
+  {
+    "id":"q17",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"A Code Red safety interlock breach is triggered by LiDAR obstruction failure, thermal runaway warnings above 68\u00b0C, or physical impact. All fleet units within a 50-meter geofence execute an immediate emergency stop (E-Stop), and an automated incident ticket is routed to the Zurich Safety Engineering team within 30 seconds. (Section 4.2 Incident Escalation Protocol, Code Amber vs. Code Red)"
+  },
+  {
+    "id":"q18",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Based on the retrieved information, the facility should order the Valkyrie-H9 AMR with SKU AMR-900-H9, which has a payload capacity of at least 2,000 kg and can operate at -25\u00b0C.\n\nThe unit price of the Valkyrie-H9 AMR is $89,900 USD."
+  },
+  {
+    "id":"q19",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The charging time for the Valkyrie-H9, the only Aetheris AMR certified for sub-zero temperatures, is 55 minutes for a 0-80% charge. \n\nSection used: Document 2, LiDAR combined with stereo vision cameras. Model Name SKU Code Max Payload Battery Runtime Charging Time (0\u201380%) Unit MSRP (USD) Valkyrie-H9 (Heavy Cold-Storage) AMR-900-H9 2,500 kg 9.5 hours 55 minutes $89,900"
+  },
+  {
+    "id":"q20",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The Aetheris hub that is both the Global HQ and the location of the Safety Engineering team that receives Code Red incident tickets is the Zurich hub. \n\nSection used: Document 1, 4.2 Incident Escalation Protocol (Code Amber vs. Code Red)"
+  },
+  {
+    "id":"q21",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":1.0,
+    "answer":"According to Document 2, Section 3. Financial Performance & Regional Breakdown (FY 2025), hardware sales accounted for 62% of total revenue, which is $114.3 million (62% of $184.5 million)."
+  },
+  {
+    "id":"q22",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.5,
+    "answer":"{\"name\":\"retriever_tool\",\"query\":\"employee group excluded from 3-2 hybrid schedule outside Switzerland\"} \n\n{\"name\":\"retriever_tool\",\"query\":\"engineering and hardware R&D hubs outside Switzerland\"}"
+  },
+  {
+    "id":"q23",
+    "type":"unanswerable",
+    "recall@5":null,
+    "keywords":null,
+    "judge":0.5,
+    "answer":"The current CEO of Aetheris Autonomous Systems is not explicitly mentioned in the retrieved documents. However, the document does mention that the company was founded in March 2019 by Dr. Elena Vance and Marcus Thorne, but it does not provide information on the current CEO.\n\nDocument 1: CEO not mentioned\nDocument 2: Founding members mentioned, but no current CEO\nDocument 3: No information on current CEO\nDocument 4: No information on current CEO\nDocument 5: No information on current CEO\n\nThe retrieved documents do not contain the information on the current CEO of Aetheris Autonomous Systems."
+  },
+  {
+    "id":"q24",
+    "type":"unanswerable",
+    "recall@5":null,
+    "keywords":null,
+    "judge":0.5,
+    "answer":"The maximum travel speed of the Strider-S1 is not explicitly stated in the retrieved documents. The document only mentions the Strider-S1's specifications, such as its maximum payload capacity and battery runtime, but does not provide information on its maximum travel speed."
+  },
+  {
+    "id":"q25",
+    "type":"unanswerable",
+    "recall@5":null,
+    "keywords":null,
+    "judge":1.0,
+    "answer":"The document does not contain information on Aetheris Autonomous Systems revenue in Latin America for FY 2025."
+  }
+]
