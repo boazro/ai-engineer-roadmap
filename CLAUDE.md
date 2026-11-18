@@ -1,5 +1,15 @@
 # CLAUDE.md
 
+## Starting a new project (pNN)
+
+Whenever the conversation starts a new project/chapter, open with these steps, in order:
+
+1. Check that the current branch is up to date with `main` (fetch, then compare).
+2. A short explanation of what this project teaches.
+3. What problem this project solves.
+4. What we reuse from earlier projects, and how.
+5. Offer to create a new branch from `main` for this project's changes.
+
 ## Agent file naming
 
 - The main agent script in `projects/pNN-*` is named `rag_agent_vN.py` (p00 → `rag_agent_v0.py`, p01 → `rag_agent_v1.py`, ...).
