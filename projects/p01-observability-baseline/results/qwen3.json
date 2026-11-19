@@ -1,0 +1,202 @@
+[
+  {
+    "id":"q01",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Aetheris Autonomous Systems was founded in **Zurich, Switzerland** in **March 2019**.  \n\nThis information is found in **Document 1** under the \"Corporate Overview & Leadership\" section."
+  },
+  {
+    "id":"q02",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The two co-founders of Aetheris Autonomous Systems are **Dr. Elena Vance** and **Marcus Thorne**. This information is stated in the \"Corporate Overview & Leadership\" section of Document 2. \n\nCite: Document 2 - Corporate Overview & Leadership."
+  },
+  {
+    "id":"q03",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Aetheris's original business focus before its 2022 pivot was **agricultural drone telemetry**, as stated in the Corporate Overview & Leadership section of Document 2. \n\nCite: Document 2 (\"Aetheris Autonomous Systems: Enterprise Operations & Technical Manual\")"
+  },
+  {
+    "id":"q04",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The APAC Supply Chain center for Aetheris is served by the **Singapore** global hub. This is explicitly stated in the corporate overview section of the document.  \n\n**Citation:**  \nDocument 1: *\"Singapore (APAC Supply Chain)\"*  \nDocument 2: *\"Singapore (APAC Supply Chain)\"*"
+  },
+  {
+    "id":"q05",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Aetheris achieved operational profitability in **Q4 2025**, as reported in Document 2. This is explicitly stated under the section detailing Sarah Jenkins' financial oversight. \n\nCite: Document 2."
+  },
+  {
+    "id":"q06",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"All Aetheris AMRs use the proprietary **AetherOS v4.2 kernel** and utilize **solid-state LiDAR combined with stereo vision cameras** as their primary sensors.  \n\nThis information is explicitly stated in **Document 1** under the \"Hardware Product Lineup & Specifications\" section and corroborated by **Document 4** detailing the sensor setup for all three AMR models (Strider-S1, Titan-M4, Valkyrie-H9)."
+  },
+  {
+    "id":"q07",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The **Strider-S1** has a **maximum payload of 150 kg** and a **0\u201380% charging time of 28 minutes**.  \n\nThis information is explicitly listed in the product specifications table under \"Model Name SKU Code Max Payload Battery Runtime Charging Time (0\u201380%)\" in **Document 1** and **Document 3**.  \n\nCitation:  \n- [Document 1](#document1)  \n- [Document 3](#document3)"
+  },
+  {
+    "id":"q08",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The Valkyrie-H9 (AMR-900-H9) has a **unit MSRP of $89,900** and a **battery runtime of 9.5 hours**.  \n\nThis information is found in the product specifications table in **Document 2**."
+  },
+  {
+    "id":"q09",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The Valkyrie-H9's ability to operate in sub-zero environments is enabled by two key hardware components:  \n1. **Heated lithium-titanate (LTO) battery cells**  \n2. **Hermetically sealed actuators**  \n\nThese components allow continuous operation down to -30\u00b0C, as specified in the *Cold-Storage Operating Constraints* section (Document 1)."
+  },
+  {
+    "id":"q10",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"Deploying a standard Titan-M4 in a sub-zero zone voids its hardware warranty immediately. This is explicitly stated in the cold-storage operating constraints section (Document 1), which notes that only the Valkyrie-H9 is certified for sub-zero environments. The Titan-M4 is rated for 0\u00b0C to 45\u00b0C, and deployment below this range invalidates the warranty. \n\n**Citations**:  \n- Document 1: \"Deploying standard Titan-M4 units in sub-zero zones voids the hardware warranty immediately.\"  \n- Document 2 (Q3): \"AMR-400-M4 is only rated for 0\u00b0C to 45\u00b0C and will have its warranty voided in sub-zero zones.\""
+  },
+  {
+    "id":"q11",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"In FY 2025, software subscriptions (AetherCloud Fleet Manager) accounted for **28%** of total revenue. This information is explicitly stated in the \"Financial Performance & Regional Breakdown\" section of Document 1. \n\n**Citation:** Document 1, section 3."
+  },
+  {
+    "id":"q12",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The gross margins expanded by **410 basis points** to 54.8% in FY 2025, driven by **localized battery assembly in Singapore**. This is explicitly stated in the financial performance section of the document.  \n\n<Cite>Document 1: Section 3. Financial Performance & Regional Breakdown (FY 2025)<\/Cite>"
+  },
+  {
+    "id":"q13",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The EMEA region's FY 2025 revenue was **$69.1M**, with a **year-over-year (YoY) growth rate of +54.2%**.  \n\nThis information is found in the \"Financial Performance & Regional Breakdown (FY 2025)\" section (Document 1, Section 3)."
+  },
+  {
+    "id":"q14",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The hardware lab technicians based in Munich and Austin are required to work on-site five days a week due to safety protocols. This information is explicitly stated in the document under section 4.1 of the Internal Policies & Employee Guidelines. \n\n**Citation:**  \nDocument 2: \"Hardware lab technicians in Munich and Austin must work on-site five days a week due to safety protocols.\""
+  },
+  {
+    "id":"q15",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The annual home-office ergonomic stipend for full-time employees is **$1,250 USD** (or local currency equivalent). The stipend **resets on January 1** and **does not roll over** into the next calendar year.  \n\nThis information is explicitly stated in **Document 1**, section **4.1 Remote Work & Hybrid Stipend**."
+  },
+  {
+    "id":"q16",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":0.5,
+    "answer":"The path deviation threshold that triggers a Code Amber alert is **more than 15 cm**. This is specified in the **4.2 Incident Escalation Protocol** section of the document. When an AMR deviates from its mapped path by this amount without collision, it triggers the Code Amber alert, causing the unit to halt and alert the local floor supervisor via AetherCloud. \n\nCite: **Document 1** (section 4.2)."
+  },
+  {
+    "id":"q17",
+    "type":"fact",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"A Code Red safety interlock breach is triggered by three specific conditions:  \n1. **LiDAR obstruction failure**  \n2. **Thermal runaway warnings exceeding 68\u00b0C**  \n3. **Physical impact**  \n\nThese triggers prompt an immediate emergency stop (E-Stop) for all fleet units within a 50-meter geofence and initiate an automated incident ticket to the Zurich Safety Engineering team.  \n\n**Cited section:** Document 1 (4.2 Incident Escalation Protocol)."
+  },
+  {
+    "id":"q18",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The facility should order the **Valkyrie-H9** AMR with SKU code **AMR-900-H9**. It has a maximum payload capacity of **2,500 kg** (exceeding the 2,000 kg requirement) and operates reliably down to **-30\u00b0C** (satisfying the -25\u00b0C requirement). The unit MSRP is **$89,900**.  \n\n**Citations**:  \n- Document 1: Payload capacity and pricing for Valkyrie-H9.  \n- Document 2: Operating temperature certification for Valkyrie-H9."
+  },
+  {
+    "id":"q19",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":0.0,
+    "answer":"The document does not specify the 0-80% charging time for the Valkyrie-H9 AMR. While the Valkyrie-H9 is certified for sub-zero temperatures (-30\u00b0C), its charging time is listed in a table but cut off in the provided text. No explicit value is given for this metric in the retrieved sections. \n\nCite: Documents 1 and 2 (implied via context)."
+  },
+  {
+    "id":"q20",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The Aetheris hub that serves as both the Global HQ and the location of the Safety Engineering team receiving Code Red incident tickets is **Zurich**. \n\n- **Global HQ**: Document 1 and 2 explicitly state Zurich is the Global HQ.  \n- **Safety Engineering Team**: Document 3 specifies that incident tickets are routed to the **Zurich Safety Engineering team** within 30 seconds.  \n\nCite:  \n- Corporate Overview & Leadership (Documents 1, 2)  \n- Safety Protocols (Document 3)"
+  },
+  {
+    "id":"q21",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":0.0,
+    "judge":1.0,
+    "answer":"The hardware sales accounted for 62% of Aetheris's $184.5 million FY 2025 revenue.  \n**Calculation**: 62% \u00d7 $184.5 million = **$114.4 million**.  \n\nThis information is derived from **Document 2**, section \"3. Financial Performance & Regional Breakdown (FY 2025)\"."
+  },
+  {
+    "id":"q22",
+    "type":"multi_hop",
+    "recall@5":1.0,
+    "keywords":1.0,
+    "judge":1.0,
+    "answer":"The employee group excluded from the 3-2 hybrid schedule at Aetheris's engineering and hardware R&D hubs outside Switzerland are **hardware lab technicians in Munich and Austin**. These roles must work on-site five days a week due to safety protocols, as specified in the document. \n\n**Cited section:**  \n*Document 5: \"Hardware lab technicians in Munich and Austin must work on-site five days a week due to safety protocols.\"*"
+  },
+  {
+    "id":"q23",
+    "type":"unanswerable",
+    "recall@5":null,
+    "keywords":null,
+    "judge":1.0,
+    "answer":"The document does not contain information about the current Chief Executive Officer (CEO) of Aetheris Autonomous Systems. While Document 1 mentions the founders (Dr. Elena Vance and Marcus Thorne) and Document 2 references Sarah Jenkins as CFO, no section explicitly identifies the current CEO. \n\nCited sections:  \n- Document 1: Corporate Overview & Leadership  \n- Document 2: Financial leadership changes  \n\nNo mention of the CEO role in any section."
+  },
+  {
+    "id":"q24",
+    "type":"unanswerable",
+    "recall@5":null,
+    "keywords":null,
+    "judge":1.0,
+    "answer":"The document does not contain information about the maximum travel speed of the Strider-S1 in meters per second. The provided specifications only include details about payload capacity, battery runtime, charging time, and MSRP, but not speed metrics. \n\n<Cite>Documents 1, 3<\/Cite>"
+  },
+  {
+    "id":"q25",
+    "type":"unanswerable",
+    "recall@5":null,
+    "keywords":null,
+    "judge":0.0,
+    "answer":""
+  }
+]
