@@ -6,7 +6,6 @@ Run load_scifact.py first.
 """
 
 import json
-import math
 import os
 import re
 import time
@@ -15,6 +14,7 @@ from collections.abc import Callable
 import pandas as pd
 from langchain_chroma import Chroma
 from langchain_ollama import OllamaEmbeddings
+from metrics import mrr, ndcg_at, recall_at
 from rank_bm25 import BM25Okapi
 from sentence_transformers import CrossEncoder
 
@@ -29,6 +29,11 @@ vectorstore = Chroma(
     persist_directory=os.path.join(HERE, "chroma_db"),
     collection_name="scifact",
 )
+# p03: Chroma silently creates an empty collection when the store is missing. Then dense returns
+# nothing and "hybrid + rerank" quietly becomes BM25 + rerank (recall@10 0.856 -> 0.817; found by
+# eval_mcp.py's parity check). Fail loudly instead.
+if vectorstore._collection.count() == 0:  # pyright: ignore[reportPrivateUsage]
+    raise RuntimeError("SciFact Chroma collection is empty: run load_scifact.py first")
 
 
 # ---------------------------------------------------------------- retrievers
@@ -109,32 +114,6 @@ RETRIEVERS: dict[str, Callable[[str], list[str]]] = {
     "dense+rerank": dense_rerank,
     "hybrid+rerank": hybrid_rerank,
 }
-
-
-# ---------------------------------------------------------------- metrics
-# ranked = what the retriever returned, in order. relevant = the gold doc_ids from qrels.
-
-
-def recall_at(ranked: list[str], relevant: set[str], k: int) -> float:
-    """Fraction of the relevant docs that appear in the top k."""
-    return len(set(ranked[:k]) & relevant) / len(relevant)
-
-
-def mrr(ranked: list[str], relevant: set[str]) -> float:
-    """1 / rank of the first relevant doc (1.0 if it's first, 0.5 if second, 0 if missing)."""
-    for rank, doc_id in enumerate(ranked, start=1):
-        if doc_id in relevant:
-            return 1 / rank
-    return 0.0
-
-
-def ndcg_at(ranked: list[str], relevant: set[str], k: int) -> float:
-    """Discounted gain: a hit at rank r is worth 1/log2(r+1), normalised by the best order."""
-    dcg = sum(
-        1 / math.log2(rank + 1) for rank, d in enumerate(ranked[:k], start=1) if d in relevant
-    )
-    ideal = sum(1 / math.log2(rank + 1) for rank in range(1, min(len(relevant), k) + 1))
-    return dcg / ideal
 
 
 # ---------------------------------------------------------------- run

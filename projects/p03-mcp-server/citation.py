@@ -13,7 +13,6 @@ import re
 import time
 
 import pandas as pd
-from eval_retrieval import doc_text, hybrid_rerank  # reuse the ablation's retrievers and texts
 from langchain_ollama import ChatOllama
 from load_scifact import load_rows
 
@@ -69,6 +68,8 @@ def load_labels() -> dict[str, dict]:
 
 
 def answer(claim: str, doc_ids: list[str]) -> str:
+    from eval_retrieval import doc_text  # lazy: importing loads the retriever
+
     abstracts = "\n\n".join(f"[doc:{d}] {doc_text[d]}" for d in doc_ids)
     return str(llm.invoke(PROMPT.format(claim=claim, abstracts=abstracts)).text)
 
@@ -105,6 +106,10 @@ def verify(cited: list[str], shown: list[str], evidence: set[str]) -> dict:
 
 
 def main() -> None:
+    # Imported here, not at the top: eval_mcp.py reuses load_labels/parse/verify without
+    # loading a second copy of the retriever.
+    from eval_retrieval import hybrid_rerank
+
     labels = load_labels()
     # Fixed seed: the same 50 claims every run.
     claim_ids = random.Random(0).sample(sorted(labels), SAMPLE_SIZE)
