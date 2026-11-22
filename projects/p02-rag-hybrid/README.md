@@ -6,6 +6,10 @@
 
 **Done when:** an ablation table, e.g. dense → hybrid → + rerank.
 
+## TL;DR
+
+**Use hybrid + rerank in the agent.** On SciFact it is the best retriever (nDCG@10 0.703 → 0.725), and the agent passes the p01 regression check (judge 0.90 → 0.96). The gain is real but small, and reranking makes retrieval ~80× slower (16 ms → 1.3 s), which is acceptable only because the LLM call already takes 6–50 s. Hybrid without rerank isn't worth it. Citations are grounded (0% fabricated) but imprecise (precision 0.29), and verdicts are weak (0.58 with llama3.2): **retrieval is no longer the bottleneck; the LLM is.**
+
 ## Summary
 
 p02 replaced plain dense retrieval with **hybrid search (BM25 + dense, fused with RRF) plus a cross-encoder reranker**, measured each step on a real retrieval benchmark, added verifiable citations, and confirmed the agent didn't get worse.
