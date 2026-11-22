@@ -90,7 +90,7 @@ doc_text = {str(row["_id"]): f"{row['title']}\n{row['text']}" for row in corpus}
 
 def rerank(query: str, candidates: list[str]) -> list[str]:
     scores = reranker.predict([(query, doc_text[d]) for d in candidates])
-    ranked = sorted(zip(candidates, scores), key=lambda pair: pair[1], reverse=True)
+    ranked = sorted(zip(candidates, scores, strict=True), key=lambda pair: pair[1], reverse=True)
     return [doc_id for doc_id, _ in ranked[:K]]
 
 
@@ -129,8 +129,10 @@ def mrr(ranked: list[str], relevant: set[str]) -> float:
 
 
 def ndcg_at(ranked: list[str], relevant: set[str], k: int) -> float:
-    """Discounted gain: a hit at rank r is worth 1/log2(r+1). Normalised by the best possible order."""
-    dcg = sum(1 / math.log2(rank + 1) for rank, d in enumerate(ranked[:k], start=1) if d in relevant)
+    """Discounted gain: a hit at rank r is worth 1/log2(r+1), normalised by the best order."""
+    dcg = sum(
+        1 / math.log2(rank + 1) for rank, d in enumerate(ranked[:k], start=1) if d in relevant
+    )
     ideal = sum(1 / math.log2(rank + 1) for rank in range(1, min(len(relevant), k) + 1))
     return dcg / ideal
 
@@ -139,7 +141,8 @@ def ndcg_at(ranked: list[str], relevant: set[str], k: int) -> float:
 
 
 def main() -> None:
-    golden = json.loads(open(GOLDEN_PATH).read())
+    with open(GOLDEN_PATH) as f:
+        golden = json.load(f)
     rows = []
     for name, retrieve in RETRIEVERS.items():
         for q in golden:
@@ -161,7 +164,9 @@ def main() -> None:
         print(f"{name}: {len(golden)} claims scored")
 
     df = pd.DataFrame(rows)
-    table = df.groupby("retriever", sort=False)[["recall@5", "recall@10", "MRR@10", "nDCG@10"]].mean()
+    table = df.groupby("retriever", sort=False)[
+        ["recall@5", "recall@10", "MRR@10", "nDCG@10"]
+    ].mean()
     # Latency: median is the typical query, p95 is the slow tail (1 in 20 queries is slower).
     latency = df.groupby("retriever", sort=False)["ms"]
     table["ms p50"] = latency.median()
@@ -171,7 +176,9 @@ def main() -> None:
 
     os.makedirs(RESULTS_DIR, exist_ok=True)
     df.to_json(os.path.join(RESULTS_DIR, "scifact_retrieval.json"), orient="records", indent=2)
-    table.round(4).to_json(os.path.join(RESULTS_DIR, "scifact_summary.json"), orient="index", indent=2)
+    table.round(4).to_json(
+        os.path.join(RESULTS_DIR, "scifact_summary.json"), orient="index", indent=2
+    )
 
 
 if __name__ == "__main__":

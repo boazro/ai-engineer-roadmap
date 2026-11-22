@@ -11,8 +11,9 @@ Outputs:
 
 import json
 import os
+from typing import Any, cast
 
-from datasets import load_dataset
+from datasets import Dataset, load_dataset
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_ollama import OllamaEmbeddings
@@ -26,10 +27,16 @@ EMBED_MODEL_NAME = os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text")
 BATCH_SIZE = 256  # docs per embedding call; small enough to show progress, big enough to be fast
 
 
+def load_rows(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+    """load_dataset() can return several types; with split= it's a Dataset. to_list() gives
+    plain dicts, which the type checker (and the reader) can follow."""
+    return cast(Dataset, load_dataset(*args, **kwargs)).to_list()
+
+
 def build_golden_set() -> list[dict]:
     """Join test qrels (claim_id -> relevant doc_ids) with the claim text."""
-    queries = load_dataset("BeIR/scifact", "queries", split="queries")
-    qrels = load_dataset("BeIR/scifact-qrels", split="test")
+    queries = load_rows("BeIR/scifact", "queries", split="queries")
+    qrels = load_rows("BeIR/scifact-qrels", split="test")
 
     claim_text = {str(q["_id"]): q["text"] for q in queries}
     relevant: dict[str, list[str]] = {}
@@ -45,7 +52,7 @@ def build_golden_set() -> list[dict]:
 
 def load_corpus() -> list[Document]:
     """One Document per abstract. No chunking: abstracts are short (~200-300 words)."""
-    corpus = load_dataset("BeIR/scifact", "corpus", split="corpus")
+    corpus = load_rows("BeIR/scifact", "corpus", split="corpus")
     os.makedirs(DATA_DIR, exist_ok=True)
     docs = []
     with open(os.path.join(DATA_DIR, "corpus.jsonl"), "w") as f:

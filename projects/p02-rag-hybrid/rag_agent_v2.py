@@ -103,7 +103,7 @@ CANDIDATES = 20
 TOP_K = 5
 RRF_K = 60
 
-chunk_by_id = dict(zip(chunk_ids, pages_split))
+chunk_by_id = dict(zip(chunk_ids, pages_split, strict=True))
 
 
 def tokenize(text: str) -> list[str]:
@@ -115,9 +115,8 @@ reranker = CrossEncoder("BAAI/bge-reranker-base")
 
 
 def hybrid_rerank_search(query: str) -> list[Document]:
-    dense_ids = [
-        d.id for d in vectorstore.similarity_search(query, k=min(CANDIDATES, len(chunk_ids)))
-    ]
+    dense_hits = vectorstore.similarity_search(query, k=min(CANDIDATES, len(chunk_ids)))
+    dense_ids = [d.id for d in dense_hits if d.id]  # Chroma always sets id; the type allows None
     bm25_scores = bm25_index.get_scores(tokenize(query))
     bm25_ids = [chunk_ids[i] for i in sorted(range(len(chunk_ids)), key=lambda i: -bm25_scores[i])]
 
@@ -128,7 +127,7 @@ def hybrid_rerank_search(query: str) -> list[Document]:
     candidates = sorted(fused, key=lambda c: -fused[c])[:CANDIDATES]
 
     scores = reranker.predict([(query, chunk_by_id[c].page_content) for c in candidates])
-    ranked = sorted(zip(candidates, scores), key=lambda pair: -pair[1])
+    ranked = sorted(zip(candidates, scores, strict=True), key=lambda pair: -pair[1])
     return [chunk_by_id[c] for c, _ in ranked[:TOP_K]]
 
 

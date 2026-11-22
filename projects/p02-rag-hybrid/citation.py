@@ -1,4 +1,4 @@
-make it """Answer SciFact claims with cited sources, then verify the citations.
+"""Answer SciFact claims with cited sources, then verify the citations.
 
 For each claim: retrieve with hybrid + rerank (the best row of the ablation), give the top 5
 abstracts to the LLM tagged as [doc:ID], ask for a verdict with a [doc:ID] after each sentence,
@@ -13,11 +13,9 @@ import re
 import time
 
 import pandas as pd
-from datasets import load_dataset
+from eval_retrieval import doc_text, hybrid_rerank  # reuse the ablation's retrievers and texts
 from langchain_ollama import ChatOllama
-
-# Reuse the retrievers and abstract texts from the ablation instead of rebuilding them.
-from eval_retrieval import doc_text, hybrid_rerank
+from load_scifact import load_rows
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULTS_DIR = os.path.join(HERE, "results")
@@ -39,7 +37,7 @@ Decide if the abstracts SUPPORT the claim, CONTRADICT it, or give NOT_ENOUGH_INF
 Reply in exactly this format:
 VERDICT: <SUPPORT | CONTRADICT | NOT_ENOUGH_INFO>
 EXPLANATION: <2-3 sentences. End every sentence with the abstract it uses, like [doc:12345]. Cite only the IDs above.>
-"""
+"""  # noqa: E501
 
 
 # ---------------------------------------------------------------- labels
@@ -53,7 +51,7 @@ def load_labels() -> dict[str, dict]:
     dataset script (remote code) has to run. The file has one row per (claim, evidence doc), so
     rows are merged per claim.
     """
-    rows = load_dataset(
+    rows = load_rows(
         "allenai/scifact", data_dir="claims", revision="refs/convert/parquet", split="validation"
     )
     labels: dict[str, dict] = {}
@@ -72,7 +70,7 @@ def load_labels() -> dict[str, dict]:
 
 def answer(claim: str, doc_ids: list[str]) -> str:
     abstracts = "\n\n".join(f"[doc:{d}] {doc_text[d]}" for d in doc_ids)
-    return llm.invoke(PROMPT.format(claim=claim, abstracts=abstracts)).content
+    return str(llm.invoke(PROMPT.format(claim=claim, abstracts=abstracts)).text)
 
 
 def parse(text: str) -> tuple[str | None, list[str]]:
@@ -108,7 +106,8 @@ def verify(cited: list[str], shown: list[str], evidence: set[str]) -> dict:
 
 def main() -> None:
     labels = load_labels()
-    claim_ids = random.Random(0).sample(sorted(labels), SAMPLE_SIZE)  # fixed seed: same 50 every run
+    # Fixed seed: the same 50 claims every run.
+    claim_ids = random.Random(0).sample(sorted(labels), SAMPLE_SIZE)
 
     rows = []
     for i, cid in enumerate(claim_ids, start=1):
