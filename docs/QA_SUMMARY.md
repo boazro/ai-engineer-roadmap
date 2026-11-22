@@ -159,6 +159,11 @@ Answer not in the chunks → retrieval problem. In the chunks but wrong → mode
 - **Chunk**: a piece of a document stored and retrieved as one unit (here 1000 chars, 200 overlap).
 - **Embedding**: a vector that represents the meaning of a text; similar texts get close vectors.
 - **Vector store**: a database of embeddings that finds the nearest ones to a query (Chroma).
+  - **Dimensionality**: the length of each vector. `nomic-embed-text` → 768 numbers per text (and per query).
+  - **Fixed per collection**: every vector must have the same size. Changing the embedding model means re-embedding the whole corpus.
+  - **Capacity vs cost**: more dimensions = more room for meaning, but storage and search time grow with it (768 × float32 ≈ 3 KB per vector; SciFact's 5k docs ≈ 16 MB). Common sizes: 384, 768, 1536–3072. The model's training matters more than its size.
+  - **Index**: Chroma uses HNSW (approximate nearest neighbours). In high dimensions distances get more similar to each other (curse of dimensionality); good embedding models are trained against that.
+  - **Shrinking**: Matryoshka embeddings (nomic can be cut to 512/256/128 with a small quality loss) or quantization (int8/binary instead of float32). Matters at millions of docs, not at 5k.
 - **k**: how many chunks the retriever returns (k=5).
 - **Idempotent ingestion**: running ingestion again gives the same store, no duplicates (stable IDs + upsert).
 
