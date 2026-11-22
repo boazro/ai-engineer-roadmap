@@ -144,6 +144,57 @@ Answer not in the chunks → retrieval problem. In the chunks but wrong → mode
   - **Verdict accuracy**, overall and per gold label.
 - **Setup:** 50 claims (fixed seed `Random(0)`), `llama3.2`, `temperature=0` for repeatable output. Retrieval and LLM time are measured separately.
 
+## p03: MCP server
+
+### 1. Goal
+Expose the p02 retriever as a standard MCP tool, so the same tool works in Claude Desktop and in our LangGraph agent without code changes.
+
+### 2. Step 1: a minimal server (`mcp_server.py`, `try_server.py`)
+```python
+from mcp.server.mcpserver import MCPServer
+
+server = MCPServer(
+    name="course-rag", instructions="Search tools over a scientific-claims corpus (SciFact)."
+)
+
+
+@server.tool()
+def echo(text: str) -> str:
+    """Return the text unchanged. A toy tool for checking the connection."""
+    return text
+
+
+server.run("stdio")
+```
+- `@server.tool()` turns a function into a tool: name = function name, description = docstring, input schema = type hints.
+- stdio: the client starts the script as a subprocess and talks JSON-RPC over stdin/stdout, so the server must never `print()` to stdout.
+- `Client(server)` connects in-process (handy for tests); same protocol as stdio.
+
+Output of `try_server.py`:
+```
+tool: echo
+  description: Return the text unchanged. A toy tool for checking the connection.
+  input_schema: {"type": "object", "properties": {"text": {"title": "Text", "type": "string"}}, "required": ["text"], "title": "echoArguments"}
+call_tool result: [TextContent(type='text', text='hello MCP', annotations=None, meta=None)]
+```
+Reading it:
+- Lines 1–3 are `list_tools()`, what any client sees: **name** (used to call the tool), **description** (the model reads it to decide when to call: it is a prompt), **input_schema** (JSON Schema built from `text: str`; `required` because there is no default; `title` fields are Pydantic noise).
+- Line 4 is `call_tool("echo", {"text": "hello MCP"})`: a **list of content blocks**, not a string. Here one `TextContent`; a tool can also return images or resources. `annotations` (audience/priority hints) and `meta` (free-form) are empty.
+- Behind it, 3 JSON-RPC messages: `initialize` (handshake: protocol version, capabilities, name, instructions) → `tools/list` → `tools/call`.
+- **Key idea:** the model never sees the Python code, only name + description + schema. Write them like a prompt.
+
+### 3. mcp 2.x notes
+- `FastMCP` was renamed `MCPServer` (`from mcp.server.mcpserver import MCPServer`). Most examples online are v1 and won't run.
+- Fields are snake_case: `tool.input_schema`, not `inputSchema`.
+
+### 4. How MCPServer works (Q&A)
+- **`mcp.server.mcpserver`**: the high-level layer of the official Python SDK (like FastAPI for HTTP). Under it is the low-level `Server`, where you write a handler per message yourself. `MCPServer` does that for you through decorators: `@server.tool()`, `@server.resource()`, `@server.prompt()`.
+- **Version and owner**: `mcp 2.3.0` is the latest on PyPI. Package author: Model Context Protocol, a Series of LF Projects (Linux Foundation). Code: `github.com/modelcontextprotocol/python-sdk`. Maintainers are mostly from Anthropic, which created MCP (Nov 2024) and handed it to the Linux Foundation (Dec 2025).
+- **`lifespan`**: a built-in `MCPServer` parameter. An `@asynccontextmanager` function: code before `yield` runs once at startup (load BM25, Chroma, reranker), code after `yield` runs at shutdown (cleanup). The yielded object reaches every tool through `ctx.request_context.lifespan_context`. Why not inside the tool: it would reload on every call. Why not at module level: loading would happen on any `import`, and there would be no clean place for shutdown code or for redirecting prints to stderr.
+- **`ctx: Context`**: injected by the server into any tool that asks for it in a type hint; not part of the input schema, so the model never sees it.
+- **`server.run("stdio")`**: starts the event loop, runs the lifespan, reads JSON-RPC from stdin and writes to stdout, handles `initialize`, maps `tools/list` / `tools/call` to our functions, and exits when the client closes stdin. One server process per client. Changing the transport (e.g. Streamable HTTP in p06) does not change the tool code.
+- **`tools/list` and `tools/call` are automatic**: `@server.tool()` registers the function in a `ToolManager` and builds name, description, `input_schema` (from type hints + `Field`) and `output_schema` (from the return type). On `tools/call` the server validates arguments against the schema (e.g. `le=10`), injects `ctx`, runs the function and wraps the result. Source: `.venv/lib/python3.12/site-packages/mcp/server/mcpserver/server.py` (`list_tools`, `call_tool`, `tool`).
+
 ## Terminology
 
 ### Tracing
@@ -196,3 +247,20 @@ Answer not in the chunks → retrieval problem. In the chunks but wrong → mode
   - **Why rank, not score**: dense scores (~0–1) and BM25 scores (~0–30) are on different scales and can't be added.
   - **Why 60**: flattens the gap between top ranks (1/61 vs 1/62), so agreement between lists matters more than one #1. From the original 2009 paper.
   - **vs score normalization** (min-max to 0–1, then add): keeps score gaps but is sensitive to outliers and needs tuning. RRF keeps only order: stable, almost no tuning, but loses "how confident" a retriever was.
+
+### MCP
+- **MCP** (Model Context Protocol): an open standard for connecting LLM apps to tools and data. Write a tool once as an MCP server; any MCP client (Claude Desktop, Claude Code, a LangGraph agent) can use it. Like USB for AI tools.
+- **Server**: the program that exposes capabilities (our `mcp_server.py`).
+- **Client**: the side that connects to a server, lists its capabilities and calls them, on behalf of the **host** app (Claude Desktop, our agent).
+- **Three server primitives**:
+  - **Tool**: a function the model decides to call (`search_papers`). Model-controlled.
+  - **Resource**: read-only data addressed by a URI (e.g. `paper://123`). App-controlled.
+  - **Prompt**: a reusable prompt template the user picks. User-controlled.
+- **JSON-RPC**: the message format under MCP: `{"method": "tools/call", "params": {...}, "id": 1}` → a result with the same `id`.
+- **Main messages**: `initialize` (handshake), `tools/list` (discover), `tools/call` (run).
+- **Transport**: how messages travel.
+  - **stdio**: the client launches the server as a subprocess; messages go over stdin/stdout. Local only. Never `print()` to stdout.
+  - **Streamable HTTP**: the server runs as a web service at a URL; many clients, remote access.
+- **Input schema**: JSON Schema for a tool's arguments, built from the type hints. The model uses it to build valid arguments.
+- **Content block**: one item in a tool result (`TextContent`, `ImageContent`, `EmbeddedResource`). A result is a list of them.
+- **Instructions**: server-level text sent in `initialize` that tells the model when this server is useful.
