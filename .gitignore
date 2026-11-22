@@ -21,6 +21,7 @@ htmlcov/
 # Data: data/documents/ is committed and shared by all projects.
 # data/local/ is for large or private files that must not be pushed.
 data/local/
+data/local
 
 # Model artifacts and local vector stores
 *.gguf
