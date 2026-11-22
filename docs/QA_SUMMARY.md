@@ -153,12 +153,16 @@ Expose the p02 retriever as a standard MCP tool, so the same tool works in Claud
 ```python
 from mcp.server.mcpserver import MCPServer
 
-server = MCPServer(name="course-rag", instructions="Search tools over a scientific-claims corpus (SciFact).")
+server = MCPServer(
+    name="course-rag", instructions="Search tools over a scientific-claims corpus (SciFact)."
+)
+
 
 @server.tool()
 def echo(text: str) -> str:
     """Return the text unchanged. A toy tool for checking the connection."""
     return text
+
 
 server.run("stdio")
 ```
