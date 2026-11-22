@@ -5,7 +5,22 @@ description = "Project 3: MCP, exposing the RAG as a standard tool"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 # Add this project's own dependencies here (copy-forward: see docs/architecture.md).
-dependencies = []
+dependencies = [
+    "datasets>=3.0",
+    "langchain>=1.0",
+    "langchain-chroma>=1.1.0",
+    "langchain-community>=0.4.2",
+    "langchain-ollama>=0.3.10",
+    "langchain-text-splitters>=1.1.3",
+    "langfuse>=5.2.0",
+    "langgraph>=1.0",
+    "pandas>=3.1.1",
+    "mcp>=1.20",
+    "pypdf>=7.1.0",
+    "python-dotenv>=1.2.1",
+    "rank-bm25>=0.2.2",
+    "sentence-transformers>=6.3.0",
+]
 
 [tool.uv]
 # Plain scripts, not an installable package.
