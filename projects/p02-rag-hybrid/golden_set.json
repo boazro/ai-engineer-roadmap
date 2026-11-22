@@ -1,0 +1,202 @@
+[
+  {
+    "id": "q01",
+    "question": "In what city and country was Aetheris Autonomous Systems founded, and in what month and year?",
+    "expected_answer": "Aetheris Autonomous Systems was founded in March 2019 in Zurich, Switzerland.",
+    "source_pages": [0],
+    "must_contain": ["Zurich", "Switzerland", "March 2019"],
+    "type": "fact"
+  },
+  {
+    "id": "q02",
+    "question": "Who are the two co-founders of Aetheris Autonomous Systems?",
+    "expected_answer": "Dr. Elena Vance and Marcus Thorne.",
+    "source_pages": [0],
+    "must_contain": ["Elena Vance", "Marcus Thorne"],
+    "type": "fact"
+  },
+  {
+    "id": "q03",
+    "question": "What was Aetheris's original business focus before its 2022 pivot?",
+    "expected_answer": "Agricultural drone telemetry.",
+    "source_pages": [0],
+    "must_contain": ["agricultural drone telemetry"],
+    "type": "fact"
+  },
+  {
+    "id": "q04",
+    "question": "Which global hub serves as Aetheris's APAC Supply Chain center?",
+    "expected_answer": "Singapore.",
+    "source_pages": [0],
+    "must_contain": ["Singapore"],
+    "type": "fact"
+  },
+  {
+    "id": "q05",
+    "question": "In which quarter did Aetheris achieve operational profitability?",
+    "expected_answer": "Q4 2025.",
+    "source_pages": [0],
+    "must_contain": ["Q4 2025"],
+    "type": "fact"
+  },
+  {
+    "id": "q06",
+    "question": "What operating system kernel and sensors do all Aetheris AMRs use?",
+    "expected_answer": "All models run on the AetherOS v4.2 kernel and combine solid-state LiDAR with stereo vision cameras.",
+    "source_pages": [0],
+    "must_contain": ["AetherOS v4.2", "LiDAR", "stereo vision"],
+    "type": "fact"
+  },
+  {
+    "id": "q07",
+    "question": "What is the maximum payload and 0-80% charging time of the Strider-S1?",
+    "expected_answer": "The Strider-S1 has a maximum payload of 150 kg and charges from 0 to 80% in 28 minutes.",
+    "source_pages": [0],
+    "must_contain": ["150 kg", "28 minutes"],
+    "type": "fact"
+  },
+  {
+    "id": "q08",
+    "question": "What is the unit MSRP and battery runtime of the Valkyrie-H9?",
+    "expected_answer": "The Valkyrie-H9 has a unit MSRP of $89,900 and a battery runtime of 9.5 hours.",
+    "source_pages": [0],
+    "must_contain": ["89,900", "9.5 hours"],
+    "type": "fact"
+  },
+  {
+    "id": "q09",
+    "question": "What hardware components enable the Valkyrie-H9 to operate in sub-zero environments?",
+    "expected_answer": "Heated lithium-titanate (LTO) battery cells and hermetically sealed actuators.",
+    "source_pages": [1],
+    "must_contain": ["LTO", "hermetically sealed actuators"],
+    "type": "fact"
+  },
+  {
+    "id": "q10",
+    "question": "What happens to the hardware warranty if a standard Titan-M4 is deployed in a sub-zero zone?",
+    "expected_answer": "The hardware warranty is voided immediately.",
+    "source_pages": [1],
+    "must_contain": ["void"],
+    "type": "fact"
+  },
+  {
+    "id": "q11",
+    "question": "What percentage of FY 2025 revenue came from software subscriptions, and what is the software product called?",
+    "expected_answer": "28% of FY 2025 revenue came from software subscriptions for AetherCloud Fleet Manager.",
+    "source_pages": [2],
+    "must_contain": ["28%", "AetherCloud Fleet Manager"],
+    "type": "fact"
+  },
+  {
+    "id": "q12",
+    "question": "By how many basis points did gross margins expand in FY 2025, and what drove that expansion?",
+    "expected_answer": "Gross margins expanded by 410 basis points (to 54.8%) due to localized battery assembly in Singapore.",
+    "source_pages": [2],
+    "must_contain": ["410", "Singapore"],
+    "type": "fact"
+  },
+  {
+    "id": "q13",
+    "question": "What was EMEA's FY 2025 revenue and year-over-year growth rate?",
+    "expected_answer": "EMEA generated $69.1M in FY 2025 revenue, representing +54.2% YoY growth.",
+    "source_pages": [2],
+    "must_contain": ["69.1", "54.2%"],
+    "type": "fact"
+  },
+  {
+    "id": "q14",
+    "question": "Which Aetheris employees are required to work on-site five days a week?",
+    "expected_answer": "Hardware lab technicians in Munich and Austin.",
+    "source_pages": [2],
+    "must_contain": ["lab technicians", "Munich", "Austin"],
+    "type": "fact"
+  },
+  {
+    "id": "q15",
+    "question": "What is the annual home-office ergonomic stipend for full-time employees, and does unused balance roll over?",
+    "expected_answer": "The stipend is $1,250 USD per year, resets on January 1, and does not roll over.",
+    "source_pages": [2],
+    "must_contain": ["1,250", "does not roll over"],
+    "type": "fact"
+  },
+  {
+    "id": "q16",
+    "question": "What path deviation threshold triggers a Code Amber alert?",
+    "expected_answer": "Deviating from its mapped path by more than 15 cm without collision.",
+    "source_pages": [2],
+    "must_contain": ["15 cm"],
+    "type": "fact"
+  },
+  {
+    "id": "q17",
+    "question": "What triggers a Code Red safety interlock breach?",
+    "expected_answer": "LIDAR obstruction failure, thermal runaway warnings above 68°C, or physical impact.",
+    "source_pages": [2],
+    "must_contain": ["LIDAR", "68", "physical impact"],
+    "type": "fact"
+  },
+  {
+    "id": "q18",
+    "question": "If a facility needs an AMR with at least 2,000 kg payload capacity that can operate at -25°C, which SKU should it order and what is its unit price?",
+    "expected_answer": "AMR-900-H9 (Valkyrie-H9), which has a 2,500 kg max payload, operates down to -30°C, and costs $89,900.",
+    "source_pages": [0, 1],
+    "must_contain": ["AMR-900-H9", "89,900"],
+    "type": "multi_hop"
+  },
+  {
+    "id": "q19",
+    "question": "What is the 0-80% charging time of the only Aetheris AMR certified for sub-zero temperatures?",
+    "expected_answer": "55 minutes (for the Valkyrie-H9).",
+    "source_pages": [0, 1],
+    "must_contain": ["55 minutes", "Valkyrie-H9"],
+    "type": "multi_hop"
+  },
+  {
+    "id": "q20",
+    "question": "Which Aetheris hub is both the Global HQ and the location of the Safety Engineering team that receives Code Red incident tickets?",
+    "expected_answer": "Zurich.",
+    "source_pages": [0, 2],
+    "must_contain": ["Zurich"],
+    "type": "multi_hop"
+  },
+  {
+    "id": "q21",
+    "question": "How much of Aetheris's $184.5 million FY 2025 revenue came from hardware sales in dollar terms?",
+    "expected_answer": "$114.39 million (62% of $184.5 million).",
+    "source_pages": [0, 2],
+    "must_contain": ["114.39"],
+    "type": "multi_hop"
+  },
+  {
+    "id": "q22",
+    "question": "Among Aetheris's engineering and hardware R&D hubs outside Switzerland, which employee group is excluded from the 3-2 hybrid schedule?",
+    "expected_answer": "Hardware lab technicians in Munich and Austin must work on-site five days a week.",
+    "source_pages": [0, 2],
+    "must_contain": ["lab technicians", "Munich", "Austin"],
+    "type": "multi_hop"
+  },
+  {
+    "id": "q23",
+    "question": "Who is the current Chief Executive Officer (CEO) of Aetheris Autonomous Systems?",
+    "expected_answer": "Not in the document.",
+    "source_pages": [],
+    "must_contain": [],
+    "type": "unanswerable"
+  },
+  {
+    "id": "q24",
+    "question": "What is the maximum travel speed in meters per second of the Strider-S1?",
+    "expected_answer": "Not in the document.",
+    "source_pages": [],
+    "must_contain": [],
+    "type": "unanswerable"
+  },
+  {
+    "id": "q25",
+    "question": "How much revenue did Aetheris generate in Latin America during FY 2025?",
+    "expected_answer": "Not in the document.",
+    "source_pages": [],
+    "must_contain": [],
+    "type": "unanswerable"
+  }
+]
