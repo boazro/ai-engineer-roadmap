@@ -195,6 +195,15 @@ Reading it:
 - **`server.run("stdio")`**: starts the event loop, runs the lifespan, reads JSON-RPC from stdin and writes to stdout, handles `initialize`, maps `tools/list` / `tools/call` to our functions, and exits when the client closes stdin. One server process per client. Changing the transport (e.g. Streamable HTTP in p06) does not change the tool code.
 - **`tools/list` and `tools/call` are automatic**: `@server.tool()` registers the function in a `ToolManager` and builds name, description, `input_schema` (from type hints + `Field`) and `output_schema` (from the return type). On `tools/call` the server validates arguments against the schema (e.g. `le=10`), injects `ctx`, runs the function and wraps the result. Source: `.venv/lib/python3.12/site-packages/mcp/server/mcpserver/server.py` (`list_tools`, `call_tool`, `tool`).
 
+## p04: Agent memory and human-in-the-loop
+
+### 1. Part 1: short-term memory (checkpointer)
+- **Checkpoint DB** (`checkpoints.sqlite`, git-ignored): LangGraph saves the agent's full state (all messages) after every step, keyed by `thread_id`. Same `thread_id` → the conversation continues after a restart; new `thread_id` → empty. It also enables resuming after `interrupt` (part 3) and time travel.
+- **What it's built on**: Python's built-in `sqlite3` (an embedded DB, one file, no server) + `aiosqlite` (async wrapper) + `langgraph-checkpoint-sqlite` (`AsyncSqliteSaver`: tables `checkpoints` and `writes`). State is serialized to bytes, mostly with msgpack.
+- **Why `AsyncSqliteSaver`**: the agent is async (MCP client), so it runs with `ainvoke`, which calls the saver's async methods (`aget_tuple`, `aput`). The sync `SqliteSaver` doesn't implement them → `NotImplementedError`. Rule: `invoke` ↔ `SqliteSaver`, `ainvoke` ↔ `AsyncSqliteSaver` (same for `PostgresSaver` / `AsyncPostgresSaver` in production).
+- **Send only the new message**: the earlier ones are loaded from the checkpoint, and the `add_messages` reducer appends the new one.
+- **No checkpointer = stateless**: `eval_mcp.py` builds the agent without one, so every claim starts from zero.
+
 ## Terminology
 
 ### Tracing
