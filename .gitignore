@@ -39,3 +39,4 @@ qdrant_storage/
 
 # LangGraph checkpoints (p04+)
 checkpoints.sqlite*
+memory.sqlite*
