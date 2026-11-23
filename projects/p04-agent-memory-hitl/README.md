@@ -11,13 +11,14 @@
 Copy the previous project's code in, copy its `dependencies` into this project's `pyproject.toml`, and change only what this project teaches:
 
 ```bash
-cp projects/p03-mcp-server/*.py projects/p04-agent-memory-hitl/
+cp projects/p03-mcp-server/*.py projects/p03-mcp-server/scifact_golden.json projects/p04-agent-memory-hitl/
+mv projects/p04-agent-memory-hitl/rag_agent_v3.py projects/p04-agent-memory-hitl/rag_agent_v4.py
 ```
 
 ## Run
 
 ```bash
-uv run --package p04-agent-memory-hitl python projects/p04-agent-memory-hitl/agent.py
+uv run --package p04-agent-memory-hitl python projects/p04-agent-memory-hitl/rag_agent_v4.py
 ```
 
 ## Results
