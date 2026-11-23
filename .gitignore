@@ -36,3 +36,6 @@ qdrant_storage/
 .DS_Store
 .idea/
 .vscode/
+
+# LangGraph checkpoints (p04+)
+checkpoints.sqlite*
