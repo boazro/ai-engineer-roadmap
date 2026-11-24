@@ -30,6 +30,7 @@ from rag_agent_v5 import (
     MODEL_NAME,
     Context,
     build_prompt,
+    query_db,
     remember_fact,
     running_agent,
     send_report,
@@ -68,7 +69,7 @@ def build_agent_by_hand(
     if store is not None:
         tools = [*tools, remember_fact]
     if checkpointer is not None:
-        tools = [*tools, send_report]
+        tools = [*tools, query_db, send_report]
     tool_names = [t.name for t in tools]
     # bind_tools sends the tools' schemas with every request, so the model can call them.
     model = ChatOllama(model=MODEL_NAME, temperature=0).bind_tools(tools)

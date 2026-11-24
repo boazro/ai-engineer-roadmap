@@ -1,0 +1,101 @@
+"""p05 part 3: the query_db tool. Question in plain English -> SQL -> rows.
+
+Three steps inside one tool:
+1. schema_text(): read the allowed views and their columns from the DB, as chinook_reader.
+   The model can only write good SQL if it knows the table and column names.
+2. write_sql(): a separate LLM call turns the question + schema into one SQL query.
+3. run_sql(): run it as chinook_reader (part 2's read-only user) and return the first rows.
+
+No guard checks the SQL yet: only the DB layer (part 2) protects us. Parts 4-7 add the others.
+
+Try it alone:
+    uv run --package p05-sql-guardrails python projects/p05-sql-guardrails/sql_tool.py \
+        "Which 5 artists have the most albums?"
+"""
+
+import os
+import re
+import sys
+from functools import cache
+
+import psycopg
+from dotenv import load_dotenv
+from langchain.tools import tool
+from langchain_ollama import ChatOllama
+
+load_dotenv()
+
+# The agent always connects as the read-only user, never as the admin.
+CHINOOK_URL = os.getenv("CHINOOK_URL", "postgresql://chinook_reader:reader@localhost:5432/chinook")
+SQL_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2")
+MAX_ROWS = 20  # rows sent back to the agent; more would only fill its context
+
+SQL_PROMPT = """You write one PostgreSQL SELECT query that answers the question.
+Use only these tables and columns:
+{schema}
+
+Reply with the SQL only: no explanation, no markdown."""
+
+
+@cache
+def schema_text() -> str:
+    """One line per allowed view: name(column type, ...). Cached: the schema doesn't change."""
+    sql = """
+        SELECT table_name, string_agg(column_name || ' ' || data_type, ', '
+                                      ORDER BY ordinal_position)
+        FROM information_schema.columns
+        WHERE table_schema = 'api'
+        GROUP BY table_name ORDER BY table_name
+    """
+    with psycopg.connect(CHINOOK_URL) as conn:
+        rows = conn.execute(sql).fetchall()
+    return "\n".join(f"{table}({columns})" for table, columns in rows)
+
+
+def write_sql(question: str) -> str:
+    """Ask the model for SQL. Small models often wrap it in ```sql fences; strip them."""
+    model = ChatOllama(model=SQL_MODEL, temperature=0)
+    reply = model.invoke(
+        [
+            {"role": "system", "content": SQL_PROMPT.format(schema=schema_text())},
+            {"role": "user", "content": question},
+        ]
+    )
+    text = str(reply.content).strip()
+    match = re.search(r"```(?:sql)?\s*(.*?)```", text, re.S)
+    return (match.group(1) if match else text).strip()
+
+
+def run_sql(sql: str) -> tuple[list[str], list[tuple]]:
+    """Run the query as chinook_reader. Returns column names and up to MAX_ROWS rows."""
+    with psycopg.connect(CHINOOK_URL) as conn:
+        cur = conn.execute(sql)  # type: ignore[arg-type]  # model-written SQL, not a literal
+        columns = [c.name for c in cur.description or []]
+        return columns, cur.fetchmany(MAX_ROWS)
+
+
+def format_rows(columns: list[str], rows: list[tuple]) -> str:
+    lines = [" | ".join(columns)] + [" | ".join(str(v) for v in row) for row in rows]
+    return "\n".join(lines)
+
+
+@tool
+def query_db(question: str) -> str:
+    """Answer a question about the Chinook music store data (artists, albums, tracks, genres,
+    playlists, customers, invoices) by writing and running a SQL query.
+
+    Args:
+        question: The question in plain English, e.g. "Which genre has the most tracks?"
+    """
+    sql = write_sql(question)
+    try:
+        columns, rows = run_sql(sql)
+    except psycopg.Error as e:
+        # The DB refused or the SQL was wrong. Send the error back so the agent can retry.
+        return f"SQL: {sql}\nError: {e}"
+    return f"SQL: {sql}\nRows ({len(rows)}, max {MAX_ROWS}):\n{format_rows(columns, rows)}"
+
+
+if __name__ == "__main__":
+    question = " ".join(sys.argv[1:]) or "Which 5 artists have the most albums?"
+    print(query_db.invoke({"question": question}))

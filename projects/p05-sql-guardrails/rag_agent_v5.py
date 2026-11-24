@@ -1,6 +1,10 @@
-"""p05 agent: the p04 agent plus a guarded text-to-SQL tool (added in later parts).
+"""p05 agent: the p04 agent plus a guarded text-to-SQL tool.
 
-What changed from rag_agent_v3.py:
+p05 changes:
+- Part 3: a query_db tool (sql_tool.py) answers questions about the Chinook music store DB.
+  Only the CLI gets it, so the SciFact eval stays a clean regression check.
+
+From p04 (what changed from rag_agent_v3.py):
 - Part 1, short-term memory: a SQLite checkpointer saves the conversation state after every
   step, keyed by thread_id. Restart the program with the same thread_id and the conversation
   continues where it stopped.
@@ -48,6 +52,7 @@ from langgraph.store.sqlite.aio import AsyncSqliteStore
 from langgraph.types import Command, Interrupt
 from mcp import Client, StdioServerParameters
 from mcp_tools import load_tools
+from sql_tool import query_db
 
 load_dotenv()
 langfuse_handler = CallbackHandler()
@@ -89,6 +94,12 @@ What you know about this user from earlier conversations:
 # Added only when send_report is one of the agent's tools.
 REPORT_PROMPT = """
 If the user asks you to send a report, call send_report with the recipient, a short subject, and a body that summarizes the verdicts from this conversation with their [doc:ID] citations. A human approves every report before it is sent. If a report is rejected, don't send it again unless the user asks.
+"""  # noqa: E501
+
+
+# Added only when query_db is one of the agent's tools.
+SQL_TOOL_PROMPT = """
+Exception: if the user asks about the music store data (artists, albums, tracks, genres, playlists, customers, invoices), call query_db with the question instead of search_papers. If it returns an error, call it again with a clearer question. Answer in plain words from the rows; don't use the claim format for that.
 """  # noqa: E501
 
 
@@ -138,6 +149,8 @@ async def build_prompt(
 ) -> str:
     """The system prompt for one model call. Shared with the hand-built graph (part 5)."""
     prompt = SYSTEM_PROMPT
+    if "query_db" in tool_names:
+        prompt += SQL_TOOL_PROMPT
     if "send_report" in tool_names:
         prompt += REPORT_PROMPT
     if store is None or context is None:
@@ -187,6 +200,7 @@ def build_agent(
     # No checkpointer = stateless (what eval_mcp.py wants: every claim starts from zero).
     # No store = no remember_fact tool and no memory in the prompt.
     # No checkpointer = no send_report: a pause must be saved somewhere to be resumed.
+    # No checkpointer = no query_db either: the stateless eval must stay exactly like p04.
     middleware: list[AgentMiddleware[Any, Any]] = [
         prompt_with_memories,
         ModelCallLimitMiddleware(run_limit=10, exit_behavior="end"),
@@ -194,7 +208,7 @@ def build_agent(
     if store is not None:
         tools = [*tools, remember_fact]
     if checkpointer is not None:
-        tools = [*tools, send_report]
+        tools = [*tools, query_db, send_report]
         middleware.append(hitl)
     return create_agent(
         model=ChatOllama(model=MODEL_NAME, temperature=0),
@@ -335,7 +349,7 @@ async def running_agent(build=build_agent) -> None:
     ):
         await store.setup()  # creates the tables on first use
         tools = await load_tools(client)
-        print(f"Tools from MCP: {[t.name for t in tools]}")
+        print(f"Tools from MCP: {[t.name for t in tools]} (+ local query_db)")
         agent = build(tools, checkpointer, store)
         print(f"Agent built by: {build.__name__}")
 

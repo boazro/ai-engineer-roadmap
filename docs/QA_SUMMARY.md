@@ -320,6 +320,13 @@ Reading it:
 - `default_transaction_read_only = on` blocks writes, but the user can turn it off with `SET`. Tried it: `SET` worked, and the `DELETE` was still stopped by missing permissions. So permissions are the real lock, and the setting is a backup.
 - `statement_timeout = '5s'` cancels any query that runs too long (`pg_sleep(10)` was cancelled).
 
+### 3. Part 3: the `query_db` tool (`sql_tool.py`)
+- **Use case:** answer questions about data ("top 5 artists by albums") that no document holds. The model writes the SQL; the DB computes the answer.
+- One tool, three steps: read the schema (as `chinook_reader`, so the model sees only allowed views), ask the model for SQL, run it and return at most 20 rows.
+- **Why the schema goes in the prompt:** without real table and column names the model guesses them.
+- **Errors go back as text**, not exceptions. The agent reads "column t3.total does not exist" and can try again.
+- No guard checks the SQL yet. Right now only the DB layer (part 2) protects us, so part 4 adds a check before the SQL runs.
+
 ## Terminology
 
 ### Tracing
@@ -410,6 +417,7 @@ Reading it:
 - **View**: a saved `SELECT` that looks like a table. Lets you expose some tables or columns without giving access to the real tables.
 - **`search_path`**: which schemas Postgres looks in for a table name without a prefix. With `api`, `album` means `api.album`.
 - **`statement_timeout`**: Postgres cancels any query that runs longer than this.
+- **Schema linking**: giving the model the real table and column names so it can write SQL that runs.
 - **Text-to-SQL**: the model turns a question in plain language into a SQL query that is then run.
 - **Chinook**: a small, free sample database of a music store (artists, albums, tracks, customers, invoices). It's the standard demo DB for text-to-SQL. We load it into Postgres because Postgres has real user permissions (a read-only user, `statement_timeout`), which SQLite does not.
 
