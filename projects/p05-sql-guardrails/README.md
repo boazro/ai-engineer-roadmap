@@ -10,7 +10,7 @@
 
 | Part | What | Prevents |
 |---|---|---|
-| 1 ✅ | Copy p04 forward as `rag_agent_v5.py` | Breaking p04 while building p05 |
+| 1 ✅ | A small `sql_agent.py` (one tool) instead of the full p04 agent | Losing focus in code this project doesn't change |
 | 2 ✅ | Chinook DB in Postgres + read-only user | `DROP`/`DELETE` even if every other layer fails |
 | 3 ✅ | `query_db` tool: schema → SQL → run | (the feature itself) |
 | 4 | `sqlglot` validator: one `SELECT`, allowed tables, auto `LIMIT` | Destructive or huge queries the model writes |
@@ -21,17 +21,14 @@
 
 ## Start
 
-Copy the previous project's code in, copy its `dependencies` into this project's `pyproject.toml`, and change only what this project teaches:
-
-```bash
-cp projects/p04-agent-memory-hitl/*.py projects/p04-agent-memory-hitl/scifact_golden.json projects/p05-sql-guardrails/
-mv projects/p05-sql-guardrails/rag_agent_v4.py projects/p05-sql-guardrails/rag_agent_v5.py
-```
+p05 doesn't copy p04's agent: its code (SciFact over MCP, memory, streaming) isn't what this project teaches. `sql_agent.py` is a small agent with only `query_db`. When a later project needs the full agent, it copies `rag_agent_v4.py` from p04 again and plugs in the guarded `query_db`.
 
 ## Run
 
 ```bash
-uv run --package p05-sql-guardrails python projects/p05-sql-guardrails/rag_agent_v5.py
+docker compose up -d postgres
+uv run --package p05-sql-guardrails python projects/p05-sql-guardrails/load_chinook.py   # once
+uv run --package p05-sql-guardrails python projects/p05-sql-guardrails/sql_agent.py
 ```
 
 ## Part 2: DB layer
@@ -52,15 +49,13 @@ Lesson: the user can turn the read-only setting off itself, so it's only a secon
 
 ## Part 3: the `query_db` tool
 
-`sql_tool.py`: question → (schema in the prompt) → SQL from the model → run as `chinook_reader` → first 20 rows. SQL errors go back to the agent so it can try again. Only the CLI agent gets the tool; the SciFact eval doesn't, so it stays a regression check.
+`sql_tool.py`: question → (schema in the prompt) → SQL from the model → run as `chinook_reader` → first 20 rows. SQL errors go back to the agent so it can try again.
 
 | Question | Result |
 |---|---|
 | Which 5 artists have the most albums? | ✅ Iron Maiden, Led Zeppelin, Deep Purple, Metallica, U2 |
 | How many tracks are in the Rock genre? | ✅ 1297 |
 | Top 3 customers by total spent? | First try: wrong column (`invoice_line.total`), error returned. Through the agent: ✅ Helena Holý 49.62 |
-
-Known flaw: llama3.2 sometimes answers SQL questions in the claim format, with made-up `[doc:…]` IDs.
 
 ## Results
 

@@ -12,5 +12,7 @@ Whenever the conversation starts a new project/chapter, open with these steps, i
 
 ## Agent file naming
 
+A project that doesn't change the main agent (e.g. p05, which teaches one guarded tool) may skip copying it and use a small agent focused on that project instead (`sql_agent.py` in p05). The next project that needs the full agent copies it from the last project that has it.
+
 - The main agent script in `projects/pNN-*` is named `rag_agent_vN.py` (p00 → `rag_agent_v0.py`, p01 → `rag_agent_v1.py`, ...).
 - When copying the agent forward into a new project, rename it to match the new project's number, e.g. `cp projects/p00-course-rag-agent/rag_agent_v0.py projects/p01-observability-baseline/rag_agent_v1.py`.

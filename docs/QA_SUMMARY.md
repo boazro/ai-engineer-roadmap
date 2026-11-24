@@ -310,8 +310,9 @@ Reading it:
 
 ## p05: SQL guardrails
 
-### 1. Part 1: copy p04 forward
-- p04's code is copied as is, and the agent is renamed `rag_agent_v5.py`. p04 stays untouched, so it is always a working version to compare against.
+### 1. Part 1: a small agent just for this project
+- p05 doesn't copy p04's agent. Its extras (SciFact over MCP, memory, streaming) aren't what p05 teaches and only distract. `sql_agent.py` is `create_agent` with one tool, `query_db`.
+- The full agent stays in p04 (`rag_agent_v4.py`). A later project that needs it copies it again and plugs in the guarded `query_db`.
 - **Why many layers?** A model that writes SQL can be tricked or simply wrong. Each guard can miss something, so we stack independent guards: if one fails, the next one stops the attack.
 
 ### 2. Part 2: the DB layer (`load_chinook.py`, `readonly_user.sql`)
