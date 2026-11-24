@@ -203,6 +203,32 @@ Reading it:
 - **Why `AsyncSqliteSaver`**: the agent is async (MCP client), so it runs with `ainvoke`, which calls the saver's async methods (`aget_tuple`, `aput`). The sync `SqliteSaver` doesn't implement them → `NotImplementedError`. Rule: `invoke` ↔ `SqliteSaver`, `ainvoke` ↔ `AsyncSqliteSaver` (same for `PostgresSaver` / `AsyncPostgresSaver` in production).
 - **Send only the new message**: the earlier ones are loaded from the checkpoint, and the `add_messages` reducer appends the new one.
 - **No checkpointer = stateless**: `eval_mcp.py` builds the agent without one, so every claim starts from zero.
+- **`create_agent(checkpointer=...)`**: one parameter turns memory on; the thread is chosen per call with `config={"configurable": {"thread_id": ...}}`.
+- **"After every node"**: `create_agent` builds the graph `model → tools → model → …`. Each finished node saves a checkpoint, so one question gives several: your message, the model's tool call, the tool results, the final answer. A crash mid-run resumes from the last finished node; `get_state_history` lists them all.
+- **Kinds**: `InMemorySaver` (tests, lost on exit), `SqliteSaver` / `AsyncSqliteSaver` (local, used here), `PostgresSaver` (production).
+- **Scope**: one thread only. Memory across conversations is the `Store` (part 2).
+
+### 2. Part 2: long-term memory (Store)
+- **`create_agent(store=...)`**: a key-value store that outlives threads. `create_agent` attaches it to the graph, and LangGraph passes it to every node as `runtime.store`. Tools read it through `ToolRuntime`, middleware through `request.runtime.store`, with no global variable. The prop itself reads and writes nothing: your tools and middleware decide what to save and when.
+- **Checkpointer vs Store**:
+
+  | | checkpointer | store |
+  |---|---|---|
+  | What's saved | The thread's whole state (messages, tool calls) | Only what you choose (facts, preferences) |
+  | Key | `thread_id` | A namespace you pick, e.g. `("users", user_id, "facts")` |
+  | Who writes | LangGraph, automatically after every step | Your code, explicitly (`aput`) |
+  | Lifetime | One conversation | Across all conversations |
+
+- **Operations**: `aput(namespace, key, value)` saves, `aget(namespace, key)` reads by key, `asearch(namespace, query=..., filter=...)` searches a namespace (semantic search too if you configure an `index` with embeddings), `adelete(namespace, key)` deletes.
+- **Common uses**: semantic memory (facts about the user, our `remember_fact`), episodic memory (summaries of past conversations), procedural memory (instructions or a prompt the agent refines over time), and data shared between agents or users, separated by namespace.
+- **Implementations**: `InMemoryStore` (development, lost on exit), `AsyncSqliteStore` (used here, `memory.sqlite`), `PostgresStore` (production, p06).
+
+### 3. `@dynamic_prompt` and `ModelRequest[Context]`
+- **`@dynamic_prompt`**: a LangChain 1.x decorator that builds the system prompt fresh before every model call, instead of a fixed `system_prompt=` set once. The function's return value (a `str` or `SystemMessage`) becomes the system prompt for that call.
+- **Why here**: facts saved by `remember_fact` show up in the very next model call, not only after a restart. `prompt_with_memories` = base prompt + this user's facts from `store.asearch(...)`.
+- **Under the hood**: a shortcut for a middleware with a `wrap_model_call` hook. It replaces the request's system message, then calls the model. An `async` function is registered as `awrap_model_call` automatically.
+- **`request: ModelRequest`**: everything about the call that's about to run: `messages` (without the system message), `system_message`, `tools`, `model`, `state`, and `runtime` (with `.store` and `.context`).
+- **`[Context]`**: a generic type parameter, like `List[str]`. It tells the type checker that `request.runtime.context` is our `Context` dataclass, so `.user_id` gets autocomplete and type checks. It's only a type hint and does nothing at runtime. The real link is `create_agent(context_schema=Context)` plus `ainvoke(..., context=Context(user_id=...))`.
 
 ## Terminology
 
@@ -273,3 +299,10 @@ Reading it:
 - **Input schema**: JSON Schema for a tool's arguments, built from the type hints. The model uses it to build valid arguments.
 - **Content block**: one item in a tool result (`TextContent`, `ImageContent`, `EmbeddedResource`). A result is a list of them.
 - **Instructions**: server-level text sent in `initialize` that tells the model when this server is useful.
+
+### Agent memory and middleware
+- **Middleware**: code that hooks into the agent loop (`before_model`, `wrap_model_call`, `wrap_tool_call`, …) to change requests, results or flow without touching the graph.
+- **`@dynamic_prompt`**: middleware shortcut that rebuilds the system prompt before every model call.
+- **`ModelRequest`**: the object a model-call hook receives: messages, system message, tools, model, state and runtime.
+- **Runtime context**: per-run data that isn't part of the conversation (here `user_id`). Declared with `context_schema=`, passed with `context=`, read as `runtime.context`.
+- **Generic type parameter** (`ModelRequest[Context]`): a type hint that says what a field holds. It's for the type checker only.
