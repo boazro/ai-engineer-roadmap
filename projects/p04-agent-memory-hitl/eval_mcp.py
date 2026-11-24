@@ -8,9 +8,12 @@ Two parts:
    citation.py. Scored the same way: verdict accuracy, and are the [doc:ID]s grounded in what
    search_papers actually returned. Unlike p02, the agent decides what to search and how often.
 
+p04: the agent part is a regression check. The agent runs stateless (no checkpointer, no
+store), so it must score like p03. "agent_by_hand" runs the same check on graph_by_hand.py.
+
 This process never imports the retriever: everything comes from the server.
     uv run --package p04-agent-memory-hitl python \
-        projects/p04-agent-memory-hitl/eval_mcp.py [retrieval|agent]
+        projects/p04-agent-memory-hitl/eval_mcp.py [retrieval|agent|agent_by_hand]
 """
 
 import asyncio
@@ -23,15 +26,19 @@ import time
 
 import pandas as pd
 from citation import SAMPLE_SIZE, load_labels, parse, verify
+from graph_by_hand import build_agent_by_hand
 from langchain_core.messages import ToolMessage
 from mcp import Client
 from mcp_tools import load_tools
 from metrics import mrr, ndcg_at, recall_at
 from rag_agent_v4 import MCP_SERVER, ask_messages, build_agent
 
+pd.set_option("display.width", 200)  # print all columns of the comparison table
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULTS_DIR = os.path.join(HERE, "results")
 P02_RESULTS = os.path.join(HERE, "..", "p02-rag-hybrid", "results")
+P03_RESULTS = os.path.join(HERE, "..", "p03-mcp-server", "results")
 
 
 def save(name: str, df: pd.DataFrame, summary: dict) -> None:
@@ -98,8 +105,8 @@ def shown_doc_ids(messages: list) -> list[str]:
     return list(dict.fromkeys(shown))
 
 
-async def eval_agent(client: Client) -> None:
-    agent = build_agent(await load_tools(client))
+async def eval_agent(client: Client, build=build_agent, name: str = "mcp_agent") -> None:
+    agent = build(await load_tools(client))
     labels = load_labels()
     claim_ids = random.Random(0).sample(sorted(labels), SAMPLE_SIZE)  # same 50 as citation.py
 
@@ -140,11 +147,19 @@ async def eval_agent(client: Client) -> None:
     }
     with open(os.path.join(P02_RESULTS, "citations_summary.json")) as f:
         p02 = json.load(f)
-    table = pd.DataFrame({"p02 fixed pipeline": pd.Series(p02), "p03 agent via MCP": summary})
+    with open(os.path.join(P03_RESULTS, "mcp_agent_summary.json")) as f:
+        p03 = json.load(f)
+    table = pd.DataFrame(
+        {
+            "p02 fixed pipeline": pd.Series(p02),
+            "p03 agent via MCP": pd.Series(p03),
+            f"p04 {build.__name__}": pd.Series(summary),
+        }
+    )
     print(table.loc[list(summary)].round(3))
     print("\nVerdict accuracy by gold label:")
     print(df.groupby("gold")["correct_verdict"].agg(["mean", "count"]).round(3))
-    save("mcp_agent", df, summary)
+    save(name, df, summary)
 
 
 async def main(parts: list[str]) -> None:
@@ -153,6 +168,8 @@ async def main(parts: list[str]) -> None:
             await eval_retrieval(client)
         if "agent" in parts:
             await eval_agent(client)
+        if "agent_by_hand" in parts:
+            await eval_agent(client, build_agent_by_hand, "mcp_agent_by_hand")
 
 
 if __name__ == "__main__":

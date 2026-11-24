@@ -37,7 +37,7 @@ New project? Copy the previous one forward (the `cp` command is in each project'
 | 1 | [Observability baseline](projects/p01-observability-baseline) | |
 | 2 | [RAG: hybrid, rerank, citations](projects/p02-rag-hybrid) | |
 | 3 | [MCP server](projects/p03-mcp-server) | |
-| 4 | [Agent: memory, HITL](projects/p04-agent-memory-hitl) | |
+| 4 | [Agent: memory, HITL](projects/p04-agent-memory-hitl) | ✅ Resumes mid-approval after a restart, remembers users across threads; eval unchanged vs p03 (0.42, 50/50 identical replies) |
 | 5 | [SQL guardrails](projects/p05-sql-guardrails) | |
 | 6 | [Production deploy](projects/p06-production-deploy) | |
 | 7 | [Evals from logs](projects/p07-evals-from-logs) | |

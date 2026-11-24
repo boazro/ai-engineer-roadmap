@@ -1,0 +1,11 @@
+{
+  "claims": 50.0,
+  "verdict accuracy": 0.42,
+  "unparseable replies": 0.0,
+  "replies with >=1 citation": 0.94,
+  "fabricated citation rate": 0.0,
+  "citation precision": 0.5437,
+  "citation recall": 0.6833,
+  "searches / claim (mean)": 1.0,
+  "s / claim (p50)": 8.5538
+}
