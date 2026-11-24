@@ -328,6 +328,13 @@ Reading it:
 - **Errors go back as text**, not exceptions. The agent reads "column t3.total does not exist" and can try again.
 - No guard checks the SQL yet. Right now only the DB layer (part 2) protects us, so part 4 adds a check before the SQL runs.
 
+### 4. Part 4: the AST layer (`sql_guard.py`)
+- **Prevents:** harmful or huge SQL from the model (by mistake or by a trick) reaching the DB at all. The DB layer still stands behind it.
+- **Why not regex:** a regex looking for `DROP` misses `dRoP`, a `DELETE` hidden inside a `WITH`, or flags the word inside a comment. Parsing gives a tree, and we check the tree.
+- **Rules:** one statement; the top is a `SELECT`/`UNION`; no write, `INTO` or `FOR UPDATE` anywhere in the tree; only allowed tables (names made by `WITH` are fine); no `pg_*`, `dblink`, `set_config`… functions; `LIMIT` added or lowered to 100; comments dropped from the output.
+- **Allowlist vs denylist:** tables use an allowlist (only these are OK), which is safer: anything new is blocked by default. Functions use a denylist (these are not OK), because allowing only known functions would block too many normal queries. That's the false-positive trade-off part 8 measures.
+- A blocked query goes back to the agent as text with the reason, like a DB error, so it can rephrase.
+
 ## Terminology
 
 ### Tracing
@@ -419,6 +426,10 @@ Reading it:
 - **`search_path`**: which schemas Postgres looks in for a table name without a prefix. With `api`, `album` means `api.album`.
 - **`statement_timeout`**: Postgres cancels any query that runs longer than this.
 - **Schema linking**: giving the model the real table and column names so it can write SQL that runs.
+- **AST** (abstract syntax tree): code parsed into a tree of nodes (`Select`, `Table`, `Delete`…). Checking the tree is reliable; checking the text is not.
+- **`sqlglot`**: a Python SQL parser. `parse()` makes the tree, `walk()`/`find_all()` visit nodes, `.sql()` turns it back into SQL.
+- **CTE** (`WITH x AS (...)`): a named sub-query used inside one query. In Postgres it can also hold a `DELETE`, so it must be checked too.
+- **Allowlist / denylist**: allow only listed items / block only listed items. Allowlists are safer, denylists are looser.
 - **Text-to-SQL**: the model turns a question in plain language into a SQL query that is then run.
 - **Chinook**: a small, free sample database of a music store (artists, albums, tracks, customers, invoices). It's the standard demo DB for text-to-SQL. We load it into Postgres because Postgres has real user permissions (a read-only user, `statement_timeout`), which SQLite does not.
 

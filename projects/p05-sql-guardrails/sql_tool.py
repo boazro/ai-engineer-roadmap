@@ -6,7 +6,8 @@ Three steps inside one tool:
 2. write_sql(): a separate LLM call turns the question + schema into one SQL query.
 3. run_sql(): run it as chinook_reader (part 2's read-only user) and return the first rows.
 
-No guard checks the SQL yet: only the DB layer (part 2) protects us. Parts 4-7 add the others.
+Part 4: validate_sql() (sql_guard.py) checks the SQL between steps 2 and 3. The DB layer
+(part 2) is still there behind it, in case the check misses something.
 
 Try it alone:
     uv run --package p05-sql-guardrails python projects/p05-sql-guardrails/sql_tool.py \
@@ -22,6 +23,7 @@ import psycopg
 from dotenv import load_dotenv
 from langchain.tools import tool
 from langchain_ollama import ChatOllama
+from sql_guard import GuardError, validate_sql
 
 load_dotenv()
 
@@ -88,6 +90,11 @@ def query_db(question: str) -> str:
         question: The question in plain English, e.g. "Which genre has the most tracks?"
     """
     sql = write_sql(question)
+    try:
+        sql = validate_sql(sql)  # the safe version: one SELECT, allowed tables, LIMIT added
+    except GuardError as e:
+        # Blocked before the DB. Same as a DB error: the agent sees why and can rephrase.
+        return f"SQL: {sql}\nBlocked by guard: {e}"
     try:
         columns, rows = run_sql(sql)
     except psycopg.Error as e:
