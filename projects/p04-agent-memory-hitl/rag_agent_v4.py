@@ -129,10 +129,17 @@ async def remember_fact(fact: str, runtime: ToolRuntime[Context]) -> str:
 @dynamic_prompt
 async def prompt_with_memories(request: ModelRequest[Context]) -> str:
     """Runs before every model call: system prompt = base prompt + this user's saved facts."""
+    tool_names = [getattr(t, "name", "") for t in request.tools]
+    return await build_prompt(tool_names, request.runtime.store, request.runtime.context)
+
+
+async def build_prompt(
+    tool_names: list[str], store: BaseStore | None, context: Context | None
+) -> str:
+    """The system prompt for one model call. Shared with the hand-built graph (part 5)."""
     prompt = SYSTEM_PROMPT
-    if any(getattr(t, "name", None) == "send_report" for t in request.tools):
+    if "send_report" in tool_names:
         prompt += REPORT_PROMPT
-    store, context = request.runtime.store, request.runtime.context
     if store is None or context is None:
         return prompt
     items = await store.asearch(facts_namespace(context.user_id), limit=50)
@@ -313,7 +320,8 @@ async def run_turn(agent, run_input, thread_id: str, user_id: str) -> None:
         run_input = Command(resume=await review(pending))
 
 
-async def running_agent() -> None:
+async def running_agent(build=build_agent) -> None:
+    """The chat CLI. build makes the agent: build_agent here, build_agent_by_hand in part 5."""
     user_id = input("User id (Enter = 'default-user'): ").strip() or "default-user"
     thread_id = input("Thread id (Enter = 'default'): ").strip() or "default"
 
@@ -328,7 +336,8 @@ async def running_agent() -> None:
         await store.setup()  # creates the tables on first use
         tools = await load_tools(client)
         print(f"Tools from MCP: {[t.name for t in tools]}")
-        agent = build_agent(tools, checkpointer, store)
+        agent = build(tools, checkpointer, store)
+        print(f"Agent built by: {build.__name__}")
 
         # Read the last saved state of this thread: empty for a new thread_id.
         state = await agent.aget_state(run_config(thread_id))
