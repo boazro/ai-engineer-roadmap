@@ -251,6 +251,35 @@ Reading it:
 - **`request: ModelRequest`**: everything about the call that's about to run: `messages` (without the system message), `system_message`, `tools`, `model`, `state`, and `runtime` (with `.store` and `.context`).
 - **`[Context]`**: a generic type parameter, like `List[str]`. It tells the type checker that `request.runtime.context` is our `Context` dataclass, so `.user_id` gets autocomplete and type checks. It's only a type hint and does nothing at runtime. The real link is `create_agent(context_schema=Context)` plus `ainvoke(..., context=Context(user_id=...))`.
 
+### 5. `runtime.store`: the assert, its methods, and the DB behind it
+- **`assert runtime.store is not None`** (in `remember_fact`): `runtime.store` is typed `BaseStore | None`. It's `None` when the agent was built without a store, as in the eval.
+  - It narrows the type, so pyright accepts `.aput(...)`.
+  - It fails with a clear `AssertionError` instead of `'NoneType' has no attribute 'aput'`.
+  - It never fires in practice: `build_agent` adds `remember_fact` only when a store exists.
+- **`BaseStore` methods** (langgraph 1.2). Each has an async twin with an `a` prefix (`aget`, `aput`, …). Our agent is async, so we use those.
+
+  | Method | Required params | Optional params | Returns |
+  |---|---|---|---|
+  | `get` | `namespace`, `key` | `refresh_ttl` | `Item \| None` |
+  | `put` | `namespace`, `key`, `value` (dict) | `index`, `ttl` | `None` |
+  | `delete` | `namespace`, `key` | — | `None` |
+  | `search` | `namespace_prefix` | `query`, `filter`, `limit=10`, `offset=0`, `refresh_ttl` | `list[SearchItem]` |
+  | `list_namespaces` | — | `prefix`, `suffix`, `max_depth`, `limit=100`, `offset=0` | `list[tuple[str, ...]]` |
+  | `batch` | `ops` (list of operations) | — | `list[Result]` |
+
+  - `namespace` is a tuple of strings, like `("users", "u1", "facts")`.
+  - `search` takes a prefix, so `("users", "u1")` matches every folder under that user.
+  - `query` does semantic search only if the store has an embedding `index`. Ours doesn't, so we search by prefix.
+  - `filter` matches fields in `value`.
+  - `ttl` is in minutes, and makes an item expire.
+  - `index=False` on `put` means "don't embed this item".
+  - `Item` has `.value`, `.key`, `.namespace`, `.created_at` and `.updated_at`. `SearchItem` adds `.score`.
+- **The DB is SQLite**: one file on disk, no server, built into Python (`sqlite3`).
+  - `checkpoints.sqlite` holds conversations by `thread_id` (part 1).
+  - `memory.sqlite` holds facts by user (part 2). It has a `store` table with `prefix` (the namespace, e.g. `users.u1.facts`), `key`, `value` (JSON), `created_at` and `updated_at`.
+  - Look inside: `sqlite3 projects/p04-agent-memory-hitl/memory.sqlite "select prefix, key, value from store;"`
+  - In production (p06) this becomes Postgres (`AsyncPostgresStore`, `AsyncPostgresSaver`). The code doesn't change, because both follow the same `BaseStore` / `BaseCheckpointSaver` interface.
+
 ## Terminology
 
 ### Tracing
