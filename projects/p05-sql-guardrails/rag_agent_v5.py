@@ -1,4 +1,4 @@
-"""p05 agent: the p04 agent (memory, approval, streaming), plus a guarded text-to-SQL tool (coming in later parts).
+"""p05 agent: the p04 agent plus a guarded text-to-SQL tool (added in later parts).
 
 What changed from rag_agent_v3.py:
 - Part 1, short-term memory: a SQLite checkpointer saves the conversation state after every
