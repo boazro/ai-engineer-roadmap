@@ -280,6 +280,34 @@ Reading it:
   - Look inside: `sqlite3 projects/p04-agent-memory-hitl/memory.sqlite "select prefix, key, value from store;"`
   - In production (p06) this becomes Postgres (`AsyncPostgresStore`, `AsyncPostgresSaver`). The code doesn't change, because both follow the same `BaseStore` / `BaseCheckpointSaver` interface.
 
+### 6. Part 3: `HumanInTheLoopMiddleware` (approval before a tool runs)
+- **What it does**: when the model calls a gated tool, it calls `interrupt()`. The run stops, the state is saved, and `ainvoke` returns `"__interrupt__"`. You answer with `Command(resume=...)` and the run continues from the same point, even after a restart. **It needs a checkpointer.**
+- **Use**:
+  ```python
+  hitl = HumanInTheLoopMiddleware(
+      interrupt_on={"send_report": {"allowed_decisions": ["approve", "edit", "reject"]}},
+  )
+  agent = create_agent(model, tools, middleware=[hitl], checkpointer=checkpointer)
+  result = await agent.ainvoke(msg, config)
+  if "__interrupt__" in result:
+      await agent.ainvoke(Command(resume={"decisions": [{"type": "approve"}]}), config)
+  ```
+- **Parameters**:
+  - `interrupt_on` (required): `{tool_name: True | False | InterruptOnConfig}`. Unlisted tools run without asking.
+  - `description_prefix`: the text shown to the reviewer.
+  - `edit_notice`: a note added to the tool result after an edit, so the model doesn't retry its original call. `None` turns it off.
+  - `interrupt_mode`: `"batched"` (default, one pause per model turn) or `"per_call"` (one pause per tool call, resumed by interrupt id).
+- **`InterruptOnConfig`**:
+  - `allowed_decisions`: which decisions the reviewer may use.
+  - `description`: a string, or a function that builds it.
+  - `when`: a condition that decides whether to pause at all.
+- **Decisions** (one per paused call, in order):
+  - `approve`: the tool runs as written.
+  - `edit` (`edited_action: {name, args}`): the tool runs with your args.
+  - `reject` (optional `message`): the tool doesn't run, and the message goes back to the model.
+  - `respond` (`message`): the tool doesn't run, and your text is returned as its successful result.
+- **In p04**: batched mode, with approve / edit / reject on `send_report` only. On startup, `state.interrupts` shows a pause left from the last run, so it can be answered first.
+
 ## Terminology
 
 ### Tracing
@@ -358,3 +386,9 @@ Reading it:
 - **Generic type parameter** (`ModelRequest[Context]`): a type hint that says what a field holds. It's for the type checker only.
 - **Namespace**: a tuple path in the Store, like a folder (`("users", user_id, "facts")`), saved as the `prefix` string `users.u1.facts`. It keeps different users' memories apart.
 - **Semantic memory**: facts about the user (here, rows written by `remember_fact`). The model decides what to save, guided only by the prompt and the tool's docstring.
+- **Human-in-the-loop (HITL)**: a human approves, edits or rejects an agent action before it runs.
+- **`interrupt()` / `Command(resume=...)`**: LangGraph's pause and continue. The pause is saved in the checkpoint, so it can be resumed later or in another process.
+
+## Learning resources
+
+- **[EasyCode](https://www.youtube.com/@easycodehq)** (YouTube channel): short videos that explain AI models in simple terms.
