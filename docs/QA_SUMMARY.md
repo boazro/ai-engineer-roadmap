@@ -195,6 +195,119 @@ Reading it:
 - **`server.run("stdio")`**: starts the event loop, runs the lifespan, reads JSON-RPC from stdin and writes to stdout, handles `initialize`, maps `tools/list` / `tools/call` to our functions, and exits when the client closes stdin. One server process per client. Changing the transport (e.g. Streamable HTTP in p06) does not change the tool code.
 - **`tools/list` and `tools/call` are automatic**: `@server.tool()` registers the function in a `ToolManager` and builds name, description, `input_schema` (from type hints + `Field`) and `output_schema` (from the return type). On `tools/call` the server validates arguments against the schema (e.g. `le=10`), injects `ctx`, runs the function and wraps the result. Source: `.venv/lib/python3.12/site-packages/mcp/server/mcpserver/server.py` (`list_tools`, `call_tool`, `tool`).
 
+## p04: Agent memory and human-in-the-loop
+
+### 1. Part 1: short-term memory (checkpointer)
+- **Checkpoint DB** (`checkpoints.sqlite`, git-ignored): LangGraph saves the agent's full state (all messages) after every step, keyed by `thread_id`. Same `thread_id` → the conversation continues after a restart; new `thread_id` → empty. It also enables resuming after `interrupt` (part 3) and time travel.
+- **What it's built on**: Python's built-in `sqlite3` (an embedded DB, one file, no server) + `aiosqlite` (async wrapper) + `langgraph-checkpoint-sqlite` (`AsyncSqliteSaver`: tables `checkpoints` and `writes`). State is serialized to bytes, mostly with msgpack.
+- **Why `AsyncSqliteSaver`**: the agent is async (MCP client), so it runs with `ainvoke`, which calls the saver's async methods (`aget_tuple`, `aput`). The sync `SqliteSaver` doesn't implement them → `NotImplementedError`. Rule: `invoke` ↔ `SqliteSaver`, `ainvoke` ↔ `AsyncSqliteSaver` (same for `PostgresSaver` / `AsyncPostgresSaver` in production).
+- **Send only the new message**: the earlier ones are loaded from the checkpoint, and the `add_messages` reducer appends the new one.
+- **No checkpointer = stateless**: `eval_mcp.py` builds the agent without one, so every claim starts from zero.
+- **`create_agent(checkpointer=...)`**: one parameter turns memory on; the thread is chosen per call with `config={"configurable": {"thread_id": ...}}`.
+- **"After every node"**: `create_agent` builds the graph `model → tools → model → …`. Each finished node saves a checkpoint, so one question gives several: your message, the model's tool call, the tool results, the final answer. A crash mid-run resumes from the last finished node; `get_state_history` lists them all.
+- **Kinds**: `InMemorySaver` (tests, lost on exit), `SqliteSaver` / `AsyncSqliteSaver` (local, used here), `PostgresSaver` (production).
+- **Scope**: one thread only. Memory across conversations is the `Store` (part 2).
+
+### 2. Part 2: long-term memory (Store)
+- **`create_agent(store=...)`**: a key-value store that outlives threads. `create_agent` attaches it to the graph, and LangGraph passes it to every node as `runtime.store`. Tools read it through `ToolRuntime`, middleware through `request.runtime.store`, with no global variable. The prop itself reads and writes nothing: your tools and middleware decide what to save and when.
+- **Checkpointer vs Store**:
+
+  | | checkpointer | store |
+  |---|---|---|
+  | What's saved | The thread's whole state (messages, tool calls) | Only what you choose (facts, preferences) |
+  | Key | `thread_id` | A namespace you pick, e.g. `("users", user_id, "facts")` |
+  | Who writes | LangGraph, automatically after every step | Your code, explicitly (`aput`) |
+  | Lifetime | One conversation | Across all conversations |
+
+- **Operations**: `aput(namespace, key, value)` saves, `aget(namespace, key)` reads by key, `asearch(namespace, query=..., filter=...)` searches a namespace (semantic search too if you configure an `index` with embeddings), `adelete(namespace, key)` deletes.
+- **Common uses**: semantic memory (facts about the user, our `remember_fact`), episodic memory (summaries of past conversations), procedural memory (instructions or a prompt the agent refines over time), and data shared between agents or users, separated by namespace.
+- **Implementations**: `InMemoryStore` (development, lost on exit), `AsyncSqliteStore` (used here, `memory.sqlite`), `PostgresStore` (production, p06).
+
+### 3. What a "fact" is, and who decides what to save
+- **A "fact" is only a convention.** SQLite knows nothing about facts. Our code adds the word in two places:
+  - the namespace `("users", user_id, "facts")`, stored in the `prefix` column as `users.u1.facts`
+  - the value `{"fact": "..."}`, a JSON key we chose
+
+  Each row also has a random uuid `key` and timestamps. A row from the test: `users.u1.facts | {"fact":"The user is an oncologist."}`.
+- **The flow:**
+  1. The model reads the prompt (`MEMORY_PROMPT`) and the tool's docstring.
+  2. It decides on its own that a message holds something lasting about the user.
+  3. It writes a short sentence and asks to call `remember_fact`.
+  4. Our tool saves that sentence with `store.aput`.
+  5. `prompt_with_memories` reads the user's facts back (`asearch`) before every model call.
+- **What is stored**: only the sentence the model wrote. The prompt and the user's original message are not stored here. The full conversation lives in `checkpoints.sqlite`, per thread (part 1).
+- **What counts as important**: no code filters it. The model decides, guided only by the prompt wording. This is unreliable with small models: llama3.2 saved "oncologist" and dropped "prefers short answers".
+- **Ways to make it more reliable**:
+  - examples in the docstring of what to save and what not to save
+  - a stronger model
+  - structured fields (`category: role | field | preference`)
+  - a fixed key per category, so a new value replaces the old one instead of adding a duplicate
+  - a background "memory extractor" LLM call that reads the whole conversation afterwards (LangMem, ChatGPT-style memory)
+
+### 4. `@dynamic_prompt` and `ModelRequest[Context]`
+- **`@dynamic_prompt`**: a LangChain 1.x decorator that builds the system prompt fresh before every model call, instead of a fixed `system_prompt=` set once. The function's return value (a `str` or `SystemMessage`) becomes the system prompt for that call.
+- **Why here**: facts saved by `remember_fact` show up in the very next model call, not only after a restart. `prompt_with_memories` = base prompt + this user's facts from `store.asearch(...)`.
+- **Under the hood**: a shortcut for a middleware with a `wrap_model_call` hook. It replaces the request's system message, then calls the model. An `async` function is registered as `awrap_model_call` automatically.
+- **`request: ModelRequest`**: everything about the call that's about to run: `messages` (without the system message), `system_message`, `tools`, `model`, `state`, and `runtime` (with `.store` and `.context`).
+- **`[Context]`**: a generic type parameter, like `List[str]`. It tells the type checker that `request.runtime.context` is our `Context` dataclass, so `.user_id` gets autocomplete and type checks. It's only a type hint and does nothing at runtime. The real link is `create_agent(context_schema=Context)` plus `ainvoke(..., context=Context(user_id=...))`.
+
+### 5. `runtime.store`: the assert, its methods, and the DB behind it
+- **`assert runtime.store is not None`** (in `remember_fact`): `runtime.store` is typed `BaseStore | None`. It's `None` when the agent was built without a store, as in the eval.
+  - It narrows the type, so pyright accepts `.aput(...)`.
+  - It fails with a clear `AssertionError` instead of `'NoneType' has no attribute 'aput'`.
+  - It never fires in practice: `build_agent` adds `remember_fact` only when a store exists.
+- **`BaseStore` methods** (langgraph 1.2). Each has an async twin with an `a` prefix (`aget`, `aput`, …). Our agent is async, so we use those.
+
+  | Method | Required params | Optional params | Returns |
+  |---|---|---|---|
+  | `get` | `namespace`, `key` | `refresh_ttl` | `Item \| None` |
+  | `put` | `namespace`, `key`, `value` (dict) | `index`, `ttl` | `None` |
+  | `delete` | `namespace`, `key` | — | `None` |
+  | `search` | `namespace_prefix` | `query`, `filter`, `limit=10`, `offset=0`, `refresh_ttl` | `list[SearchItem]` |
+  | `list_namespaces` | — | `prefix`, `suffix`, `max_depth`, `limit=100`, `offset=0` | `list[tuple[str, ...]]` |
+  | `batch` | `ops` (list of operations) | — | `list[Result]` |
+
+  - `namespace` is a tuple of strings, like `("users", "u1", "facts")`.
+  - `search` takes a prefix, so `("users", "u1")` matches every folder under that user.
+  - `query` does semantic search only if the store has an embedding `index`. Ours doesn't, so we search by prefix.
+  - `filter` matches fields in `value`.
+  - `ttl` is in minutes, and makes an item expire.
+  - `index=False` on `put` means "don't embed this item".
+  - `Item` has `.value`, `.key`, `.namespace`, `.created_at` and `.updated_at`. `SearchItem` adds `.score`.
+- **The DB is SQLite**: one file on disk, no server, built into Python (`sqlite3`).
+  - `checkpoints.sqlite` holds conversations by `thread_id` (part 1).
+  - `memory.sqlite` holds facts by user (part 2). It has a `store` table with `prefix` (the namespace, e.g. `users.u1.facts`), `key`, `value` (JSON), `created_at` and `updated_at`.
+  - Look inside: `sqlite3 projects/p04-agent-memory-hitl/memory.sqlite "select prefix, key, value from store;"`
+  - In production (p06) this becomes Postgres (`AsyncPostgresStore`, `AsyncPostgresSaver`). The code doesn't change, because both follow the same `BaseStore` / `BaseCheckpointSaver` interface.
+
+### 6. Part 3: `HumanInTheLoopMiddleware` (approval before a tool runs)
+- **What it does**: when the model calls a gated tool, it calls `interrupt()`. The run stops, the state is saved, and `ainvoke` returns `"__interrupt__"`. You answer with `Command(resume=...)` and the run continues from the same point, even after a restart. **It needs a checkpointer.**
+- **Use**:
+  ```python
+  hitl = HumanInTheLoopMiddleware(
+      interrupt_on={"send_report": {"allowed_decisions": ["approve", "edit", "reject"]}},
+  )
+  agent = create_agent(model, tools, middleware=[hitl], checkpointer=checkpointer)
+  result = await agent.ainvoke(msg, config)
+  if "__interrupt__" in result:
+      await agent.ainvoke(Command(resume={"decisions": [{"type": "approve"}]}), config)
+  ```
+- **Parameters**:
+  - `interrupt_on` (required): `{tool_name: True | False | InterruptOnConfig}`. Unlisted tools run without asking.
+  - `description_prefix`: the text shown to the reviewer.
+  - `edit_notice`: a note added to the tool result after an edit, so the model doesn't retry its original call. `None` turns it off.
+  - `interrupt_mode`: `"batched"` (default, one pause per model turn) or `"per_call"` (one pause per tool call, resumed by interrupt id).
+- **`InterruptOnConfig`**:
+  - `allowed_decisions`: which decisions the reviewer may use.
+  - `description`: a string, or a function that builds it.
+  - `when`: a condition that decides whether to pause at all.
+- **Decisions** (one per paused call, in order):
+  - `approve`: the tool runs as written.
+  - `edit` (`edited_action: {name, args}`): the tool runs with your args.
+  - `reject` (optional `message`): the tool doesn't run, and the message goes back to the model.
+  - `respond` (`message`): the tool doesn't run, and your text is returned as its successful result.
+- **In p04**: batched mode, with approve / edit / reject on `send_report` only. On startup, `state.interrupts` shows a pause left from the last run, so it can be answered first.
+
 ## Terminology
 
 ### Tracing
@@ -264,3 +377,18 @@ Reading it:
 - **Input schema**: JSON Schema for a tool's arguments, built from the type hints. The model uses it to build valid arguments.
 - **Content block**: one item in a tool result (`TextContent`, `ImageContent`, `EmbeddedResource`). A result is a list of them.
 - **Instructions**: server-level text sent in `initialize` that tells the model when this server is useful.
+
+### Agent memory and middleware
+- **Middleware**: code that hooks into the agent loop (`before_model`, `wrap_model_call`, `wrap_tool_call`, …) to change requests, results or flow without touching the graph.
+- **`@dynamic_prompt`**: middleware shortcut that rebuilds the system prompt before every model call.
+- **`ModelRequest`**: the object a model-call hook receives: messages, system message, tools, model, state and runtime.
+- **Runtime context**: per-run data that isn't part of the conversation (here `user_id`). Declared with `context_schema=`, passed with `context=`, read as `runtime.context`.
+- **Generic type parameter** (`ModelRequest[Context]`): a type hint that says what a field holds. It's for the type checker only.
+- **Namespace**: a tuple path in the Store, like a folder (`("users", user_id, "facts")`), saved as the `prefix` string `users.u1.facts`. It keeps different users' memories apart.
+- **Semantic memory**: facts about the user (here, rows written by `remember_fact`). The model decides what to save, guided only by the prompt and the tool's docstring.
+- **Human-in-the-loop (HITL)**: a human approves, edits or rejects an agent action before it runs.
+- **`interrupt()` / `Command(resume=...)`**: LangGraph's pause and continue. The pause is saved in the checkpoint, so it can be resumed later or in another process.
+
+## Learning resources
+
+- **[EasyCode](https://www.youtube.com/@easycodehq)** (YouTube channel): short videos that explain AI models in simple terms.
