@@ -308,6 +308,12 @@ Reading it:
   - `respond` (`message`): the tool doesn't run, and your text is returned as its successful result.
 - **In p04**: batched mode, with approve / edit / reject on `send_report` only. On startup, `state.interrupts` shows a pause left from the last run, so it can be answered first.
 
+## p05: SQL guardrails
+
+### 1. Part 1: copy p04 forward
+- p04's code is copied as is, and the agent is renamed `rag_agent_v5.py`. p04 stays untouched, so it is always a working version to compare against.
+- **Why many layers?** A model that writes SQL can be tricked or simply wrong. Each guard can miss something, so we stack independent guards: if one fails, the next one stops the attack.
+
 ## Terminology
 
 ### Tracing
@@ -388,6 +394,11 @@ Reading it:
 - **Semantic memory**: facts about the user (here, rows written by `remember_fact`). The model decides what to save, guided only by the prompt and the tool's docstring.
 - **Human-in-the-loop (HITL)**: a human approves, edits or rejects an agent action before it runs.
 - **`interrupt()` / `Command(resume=...)`**: LangGraph's pause and continue. The pause is saved in the checkpoint, so it can be resumed later or in another process.
+
+### Guardrails
+- **Guardrail**: a check around an LLM or tool that blocks unsafe input, actions or output.
+- **Defense in depth**: several independent protection layers, so one failure doesn't let an attack through. Here: DB permissions, SQL parsing, input check, output filter, human approval.
+- **Text-to-SQL**: the model turns a question in plain language into a SQL query that is then run.
 
 ## Learning resources
 
