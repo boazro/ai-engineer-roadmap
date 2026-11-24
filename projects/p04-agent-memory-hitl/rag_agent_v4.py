@@ -10,6 +10,8 @@ What changed from rag_agent_v3.py:
 - Part 3, human-in-the-loop: a "risky" send_report tool. HumanInTheLoopMiddleware pauses the
   run (interrupt) before it executes; the CLI asks approve / edit / reject and resumes with
   Command(resume=...). The pause is saved in the checkpoint, so it survives a restart.
+- Part 4, streaming: the CLI uses astream with two stream modes, so you see each tool call
+  and tool result as it happens ("updates") and the answer token by token ("messages").
 
 Kept from v3: tools from the MCP server, create_agent, the model-call limit, Langfuse tracing.
 
@@ -260,20 +262,55 @@ async def review(pending: Interrupt) -> dict:
     return {"decisions": decisions}
 
 
-async def run_turn(agent, run_input, thread_id: str, user_id: str) -> str:
-    """Run until the agent finishes, stopping for a human review at every interrupt.
+def short(value: Any, limit: int = 100) -> str:
+    text = str(value).replace("\n", " ")
+    return text if len(text) <= limit else text[:limit] + "..."
+
+
+def show_update(node: str, update: Any) -> None:
+    """Print one step of the graph: the tool calls the model made, and what each tool returned."""
+    if not isinstance(update, dict):  # middleware steps that changed nothing send None
+        return
+    for msg in update.get("messages", []):
+        if node == "model":
+            for call in getattr(msg, "tool_calls", []):
+                print(f"\n[tool call] {call['name']}({short(call['args'])})", flush=True)
+        elif node == "tools":
+            print(f"[tool result] {msg.name}: {short(msg.content)}", flush=True)
+
+
+async def run_turn(agent, run_input, thread_id: str, user_id: str) -> None:
+    """Stream one turn to the screen, stopping for a human review at every interrupt.
 
     run_input is the new user message, or a Command(resume=...) that answers a pause.
+    Two stream modes at once; each item comes as (mode, chunk):
+    - "messages": the model's answer token by token, while it is being written.
+    - "updates": after each graph step (node), what that step added to the state.
     """
     config, context = run_config(thread_id), Context(user_id=user_id)
     while True:
-        result = await agent.ainvoke(run_input, config=config, context=context)
-        # A pause comes back as "__interrupt__". The state up to here is already in the
-        # checkpoint, so the program can stop now and resume later from the same point.
-        pending = result.get("__interrupt__")
-        if not pending:
-            return result["messages"][-1].content
-        run_input = Command(resume=await review(pending[0]))
+        pending = None
+        async for mode, chunk in agent.astream(
+            run_input, config=config, context=context, stream_mode=["messages", "updates"]
+        ):
+            if mode == "messages":
+                token, meta = chunk
+                # Only text from the model node. Tool-call chunks have no text; tool results
+                # are shown by "updates" instead.
+                if meta.get("langgraph_node") == "model" and token.text:
+                    print(token.text, end="", flush=True)
+            else:
+                for node, update in chunk.items():
+                    # A pause arrives as its own update. The state up to here is already in
+                    # the checkpoint, so the program can stop now and resume later.
+                    if node == "__interrupt__":
+                        pending = update[0]
+                    else:
+                        show_update(node, update)
+        print()
+        if pending is None:
+            return
+        run_input = Command(resume=await review(pending))
 
 
 async def running_agent() -> None:
@@ -312,8 +349,7 @@ async def running_agent() -> None:
         if state.interrupts:
             print("\nThis thread was waiting for your approval when it stopped.")
             resume = Command(resume=await review(state.interrupts[0]))
-            print("\n=== ANSWER ===")
-            print(await run_turn(agent, resume, thread_id, user_id))
+            await run_turn(agent, resume, thread_id, user_id)
 
         print("\n=== SCIFACT AGENT (tools over MCP, with memory and approvals) ===")
         while True:
@@ -321,8 +357,7 @@ async def running_agent() -> None:
             if user_input.lower() in ["exit", "quit"]:
                 break
             message = {"messages": [{"role": "user", "content": user_input}]}
-            print("\n=== ANSWER ===")
-            print(await run_turn(agent, message, thread_id, user_id))
+            await run_turn(agent, message, thread_id, user_id)
     get_client().flush()
 
 
