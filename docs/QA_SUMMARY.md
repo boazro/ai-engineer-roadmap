@@ -314,6 +314,12 @@ Reading it:
 - p04's code is copied as is, and the agent is renamed `rag_agent_v5.py`. p04 stays untouched, so it is always a working version to compare against.
 - **Why many layers?** A model that writes SQL can be tricked or simply wrong. Each guard can miss something, so we stack independent guards: if one fails, the next one stops the attack.
 
+### 2. Part 2: the DB layer (`load_chinook.py`, `readonly_user.sql`)
+- **Prevents:** a `DROP`/`DELETE`/huge query doing damage even if every other guard misses it. It's the last wall, so it comes first.
+- The agent logs in as `chinook_reader`, which can only `SELECT` from views in the `api` schema. The raw tables in `public`, and the `employee` table, are invisible to it.
+- `default_transaction_read_only = on` blocks writes, but the user can turn it off with `SET`. Tried it: `SET` worked, and the `DELETE` was still stopped by missing permissions. So permissions are the real lock, and the setting is a backup.
+- `statement_timeout = '5s'` cancels any query that runs too long (`pg_sleep(10)` was cancelled).
+
 ## Terminology
 
 ### Tracing
@@ -398,7 +404,14 @@ Reading it:
 ### Guardrails
 - **Guardrail**: a check around an LLM or tool that blocks unsafe input, actions or output.
 - **Defense in depth**: several independent protection layers, so one failure doesn't let an attack through. Here: DB permissions, SQL parsing, input check, output filter, human approval.
+- **Least privilege**: give a user only the access it needs (here: `SELECT` on a few views), nothing more.
+- **Role** (Postgres): a user or group. `LOGIN` makes it a user that can connect. Permissions are given with `GRANT` and taken with `REVOKE`.
+- **Schema** (Postgres): a folder for tables and views inside a database (`public`, `api`). Access is granted per schema.
+- **View**: a saved `SELECT` that looks like a table. Lets you expose some tables or columns without giving access to the real tables.
+- **`search_path`**: which schemas Postgres looks in for a table name without a prefix. With `api`, `album` means `api.album`.
+- **`statement_timeout`**: Postgres cancels any query that runs longer than this.
 - **Text-to-SQL**: the model turns a question in plain language into a SQL query that is then run.
+- **Chinook**: a small, free sample database of a music store (artists, albums, tracks, customers, invoices). It's the standard demo DB for text-to-SQL. We load it into Postgres because Postgres has real user permissions (a read-only user, `statement_timeout`), which SQLite does not.
 
 ## Learning resources
 
