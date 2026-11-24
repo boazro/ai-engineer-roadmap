@@ -223,7 +223,28 @@ Reading it:
 - **Common uses**: semantic memory (facts about the user, our `remember_fact`), episodic memory (summaries of past conversations), procedural memory (instructions or a prompt the agent refines over time), and data shared between agents or users, separated by namespace.
 - **Implementations**: `InMemoryStore` (development, lost on exit), `AsyncSqliteStore` (used here, `memory.sqlite`), `PostgresStore` (production, p06).
 
-### 3. `@dynamic_prompt` and `ModelRequest[Context]`
+### 3. What a "fact" is, and who decides what to save
+- **A "fact" is only a convention.** SQLite knows nothing about facts. Our code adds the word in two places:
+  - the namespace `("users", user_id, "facts")`, stored in the `prefix` column as `users.u1.facts`
+  - the value `{"fact": "..."}`, a JSON key we chose
+
+  Each row also has a random uuid `key` and timestamps. A row from the test: `users.u1.facts | {"fact":"The user is an oncologist."}`.
+- **The flow:**
+  1. The model reads the prompt (`MEMORY_PROMPT`) and the tool's docstring.
+  2. It decides on its own that a message holds something lasting about the user.
+  3. It writes a short sentence and asks to call `remember_fact`.
+  4. Our tool saves that sentence with `store.aput`.
+  5. `prompt_with_memories` reads the user's facts back (`asearch`) before every model call.
+- **What is stored**: only the sentence the model wrote. The prompt and the user's original message are not stored here. The full conversation lives in `checkpoints.sqlite`, per thread (part 1).
+- **What counts as important**: no code filters it. The model decides, guided only by the prompt wording. This is unreliable with small models: llama3.2 saved "oncologist" and dropped "prefers short answers".
+- **Ways to make it more reliable**:
+  - examples in the docstring of what to save and what not to save
+  - a stronger model
+  - structured fields (`category: role | field | preference`)
+  - a fixed key per category, so a new value replaces the old one instead of adding a duplicate
+  - a background "memory extractor" LLM call that reads the whole conversation afterwards (LangMem, ChatGPT-style memory)
+
+### 4. `@dynamic_prompt` and `ModelRequest[Context]`
 - **`@dynamic_prompt`**: a LangChain 1.x decorator that builds the system prompt fresh before every model call, instead of a fixed `system_prompt=` set once. The function's return value (a `str` or `SystemMessage`) becomes the system prompt for that call.
 - **Why here**: facts saved by `remember_fact` show up in the very next model call, not only after a restart. `prompt_with_memories` = base prompt + this user's facts from `store.asearch(...)`.
 - **Under the hood**: a shortcut for a middleware with a `wrap_model_call` hook. It replaces the request's system message, then calls the model. An `async` function is registered as `awrap_model_call` automatically.
@@ -306,3 +327,5 @@ Reading it:
 - **`ModelRequest`**: the object a model-call hook receives: messages, system message, tools, model, state and runtime.
 - **Runtime context**: per-run data that isn't part of the conversation (here `user_id`). Declared with `context_schema=`, passed with `context=`, read as `runtime.context`.
 - **Generic type parameter** (`ModelRequest[Context]`): a type hint that says what a field holds. It's for the type checker only.
+- **Namespace**: a tuple path in the Store, like a folder (`("users", user_id, "facts")`), saved as the `prefix` string `users.u1.facts`. It keeps different users' memories apart.
+- **Semantic memory**: facts about the user (here, rows written by `remember_fact`). The model decides what to save, guided only by the prompt and the tool's docstring.
