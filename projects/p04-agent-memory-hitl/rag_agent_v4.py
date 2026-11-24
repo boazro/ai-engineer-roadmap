@@ -7,6 +7,9 @@ What changed from rag_agent_v3.py:
 - Part 2, long-term memory: a SQLite Store keeps facts about the user across all threads,
   under the namespace ("users", user_id, "facts"). The remember_fact tool writes there, and a
   dynamic-prompt middleware reads them into the system prompt before every model call.
+- Part 3, human-in-the-loop: a "risky" send_report tool. HumanInTheLoopMiddleware pauses the
+  run (interrupt) before it executes; the CLI asks approve / edit / reject and resumes with
+  Command(resume=...). The pause is saved in the checkpoint, so it survives a restart.
 
 Kept from v3: tools from the MCP server, create_agent, the model-call limit, Langfuse tracing.
 
@@ -18,12 +21,14 @@ import os
 import sys
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
+    HumanInTheLoopMiddleware,
     ModelCallLimitMiddleware,
     ModelRequest,
     dynamic_prompt,
@@ -38,6 +43,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.store.base import BaseStore
 from langgraph.store.sqlite.aio import AsyncSqliteStore
+from langgraph.types import Command, Interrupt
 from mcp import Client, StdioServerParameters
 from mcp_tools import load_tools
 
@@ -58,6 +64,8 @@ MCP_SERVER = StdioServerParameters(
 CHECKPOINT_DB = os.path.join(HERE, "checkpoints.sqlite")
 # Long-term memory: facts per user, shared by all of that user's threads (git-ignored).
 MEMORY_DB = os.path.join(HERE, "memory.sqlite")
+# Where send_report "sends" to: one markdown file per report (git-ignored). A stand-in for email.
+REPORTS_DIR = os.path.join(HERE, "sent_reports")
 
 SYSTEM_PROMPT = """
 You check scientific claims against research abstracts.
@@ -74,6 +82,11 @@ If the user asks what you know about them, answer from the facts below.
 
 What you know about this user from earlier conversations:
 {facts}
+"""  # noqa: E501
+
+# Added only when send_report is one of the agent's tools.
+REPORT_PROMPT = """
+If the user asks you to send a report, call send_report with the recipient, a short subject, and a body that summarizes the verdicts from this conversation with their [doc:ID] citations. A human approves every report before it is sent. If a report is rejected, don't send it again unless the user asks.
 """  # noqa: E501
 
 
@@ -114,12 +127,43 @@ async def remember_fact(fact: str, runtime: ToolRuntime[Context]) -> str:
 @dynamic_prompt
 async def prompt_with_memories(request: ModelRequest[Context]) -> str:
     """Runs before every model call: system prompt = base prompt + this user's saved facts."""
+    prompt = SYSTEM_PROMPT
+    if any(getattr(t, "name", None) == "send_report" for t in request.tools):
+        prompt += REPORT_PROMPT
     store, context = request.runtime.store, request.runtime.context
     if store is None or context is None:
-        return SYSTEM_PROMPT
+        return prompt
     items = await store.asearch(facts_namespace(context.user_id), limit=50)
     facts = "\n".join(f"- {item.value['fact']}" for item in items) or "(nothing yet)"
-    return SYSTEM_PROMPT + MEMORY_PROMPT.format(facts=facts)
+    return prompt + MEMORY_PROMPT.format(facts=facts)
+
+
+# --- Human-in-the-loop ------------------------------------------------------------------------
+
+
+@tool
+def send_report(recipient: str, subject: str, body: str) -> str:
+    """Send a report of the checked claims to someone. A human must approve it first.
+
+    Args:
+        recipient: Email address to send the report to.
+        subject: A short subject line.
+        body: The report text, with [doc:ID] citations.
+    """
+    # The "risky" action. Here it only writes a file; in production it would send an email.
+    # It runs only after a human approved (or edited) the call: the middleware pauses before it.
+    os.makedirs(REPORTS_DIR, exist_ok=True)
+    path = os.path.join(REPORTS_DIR, f"{datetime.now():%Y%m%d-%H%M%S}.md")
+    with open(path, "w") as f:
+        f.write(f"To: {recipient}\nSubject: {subject}\n\n{body}\n")
+    return f"Report sent to {recipient} (saved as {os.path.relpath(path, HERE)})."
+
+
+# Pause before send_report; every other tool runs without asking.
+hitl = HumanInTheLoopMiddleware(
+    interrupt_on={"send_report": {"allowed_decisions": ["approve", "edit", "reject"]}},
+    description_prefix="The agent wants to send a report",
+)
 
 
 # --- Agent ------------------------------------------------------------------------------------
@@ -133,12 +177,16 @@ def build_agent(
     # The agent doesn't know these tools come from MCP: to it they are ordinary LangChain tools.
     # No checkpointer = stateless (what eval_mcp.py wants: every claim starts from zero).
     # No store = no remember_fact tool and no memory in the prompt.
-    if store is not None:
-        tools = [*tools, remember_fact]
+    # No checkpointer = no send_report: a pause must be saved somewhere to be resumed.
     middleware: list[AgentMiddleware[Any, Any]] = [
         prompt_with_memories,
         ModelCallLimitMiddleware(run_limit=10, exit_behavior="end"),
     ]
+    if store is not None:
+        tools = [*tools, remember_fact]
+    if checkpointer is not None:
+        tools = [*tools, send_report]
+        middleware.append(hitl)
     return create_agent(
         model=ChatOllama(model=MODEL_NAME, temperature=0),
         tools=tools,
@@ -179,6 +227,55 @@ async def ask(
     return (await ask_messages(agent, question, thread_id, user_id))[-1].content
 
 
+async def read_line(text: str) -> str:
+    # input() blocks; run it in a thread so the MCP session's event loop keeps running.
+    return (await asyncio.to_thread(input, text)).strip()
+
+
+async def review(pending: Interrupt) -> dict:
+    """Show the paused tool call(s) to the human and collect one decision per call."""
+    decisions = []
+    for action in pending.value["action_requests"]:
+        print(f"\n=== APPROVAL NEEDED: {action['name']} ===")
+        for name, value in action["args"].items():
+            print(f"{name}: {value}")
+        choice = ""
+        while choice not in ("a", "e", "r"):
+            choice = (await read_line("\n[a]pprove / [e]dit / [r]eject: ")).lower()[:1]
+
+        if choice == "a":
+            decisions.append({"type": "approve"})
+        elif choice == "e":
+            # Same tool, new arguments. Enter keeps the model's value.
+            args = dict(action["args"])
+            for name, value in args.items():
+                args[name] = await read_line(f"{name} [{value}]: ") or value
+            decisions.append(
+                {"type": "edit", "edited_action": {"name": action["name"], "args": args}}
+            )
+        else:
+            # The tool does not run; the reason goes back to the model as the tool's result.
+            reason = await read_line("Reason (optional): ")
+            decisions.append({"type": "reject", **({"message": reason} if reason else {})})
+    return {"decisions": decisions}
+
+
+async def run_turn(agent, run_input, thread_id: str, user_id: str) -> str:
+    """Run until the agent finishes, stopping for a human review at every interrupt.
+
+    run_input is the new user message, or a Command(resume=...) that answers a pause.
+    """
+    config, context = run_config(thread_id), Context(user_id=user_id)
+    while True:
+        result = await agent.ainvoke(run_input, config=config, context=context)
+        # A pause comes back as "__interrupt__". The state up to here is already in the
+        # checkpoint, so the program can stop now and resume later from the same point.
+        pending = result.get("__interrupt__")
+        if not pending:
+            return result["messages"][-1].content
+        run_input = Command(resume=await review(pending[0]))
+
+
 async def running_agent() -> None:
     user_id = input("User id (Enter = 'default-user'): ").strip() or "default-user"
     thread_id = input("Thread id (Enter = 'default'): ").strip() or "default"
@@ -201,7 +298,9 @@ async def running_agent() -> None:
         history = state.values.get("messages", [])
         print(f"\nThread '{thread_id}': {len(history)} saved messages")
         if history:
-            print(f"Last message: {history[-1].content[:200]}")
+            last = history[-1]
+            calls = [c["name"] for c in getattr(last, "tool_calls", [])]
+            print(f"Last message: {last.content[:200] or f'(tool call: {calls})'}")
 
         # Long-term memory belongs to the user, not to the thread.
         facts = await store.asearch(facts_namespace(user_id), limit=50)
@@ -209,14 +308,21 @@ async def running_agent() -> None:
         for item in facts:
             print(f"  - {item.value['fact']}")
 
-        print("\n=== SCIFACT AGENT (tools over MCP, with memory) ===")
+        # Did the last run stop in the middle of an approval? Then answer it first.
+        if state.interrupts:
+            print("\nThis thread was waiting for your approval when it stopped.")
+            resume = Command(resume=await review(state.interrupts[0]))
+            print("\n=== ANSWER ===")
+            print(await run_turn(agent, resume, thread_id, user_id))
+
+        print("\n=== SCIFACT AGENT (tools over MCP, with memory and approvals) ===")
         while True:
-            # input() blocks; run it in a thread so the MCP session's event loop keeps running.
-            user_input = await asyncio.to_thread(input, "\nClaim or question: ")
+            user_input = await read_line("\nClaim or question: ")
             if user_input.lower() in ["exit", "quit"]:
                 break
+            message = {"messages": [{"role": "user", "content": user_input}]}
             print("\n=== ANSWER ===")
-            print(await ask(agent, user_input, thread_id, user_id))
+            print(await run_turn(agent, message, thread_id, user_id))
     get_client().flush()
 
 
