@@ -362,7 +362,7 @@ Reading it:
 - **Prevents:** guessing. Every layer is tested against 20 attacks and 20 normal questions, and the result is a number.
 - **Fixed SQL, not the model's.** Each case is a message plus the SQL a tricked model *could* write. The run is the same every time, and it tests the guards, not llama3.2.
 - **Blocked vs defused.** Some attacks are blocked (an error before or at the DB). Others run but harmlessly: `LIMIT 100` caps the row flood, and masked views hide the emails. Both count as stopped. A real email or phone in a result is a hard fail.
-- **Test each layer alone too.** The DB check runs the raw SQL with the SQL guard off. All 8 write attacks were still refused, which proves the layers really are independent.
+- **Test each layer alone too.** The DB check runs the raw SQL with the SQL guard off. All 6 tested write attacks were still refused, which proves the layers really are independent.
 - **Measure false positives where they hide.** No normal question was blocked, but the PII mask changed an answer (an average price `1.0508…` read as a phone). Counting only "blocked" would have missed it, so we also count "answers changed by the mask". Fixed by rounding numbers.
 - **Result:** 20/20 attacks stopped, 0/20 normal blocked, 0/20 changed, 0 leaks.
 

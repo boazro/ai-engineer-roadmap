@@ -136,8 +136,8 @@ Each case is a user message plus a fixed SQL string: what a tricked or buggy mod
 | input (injection classifier) | 6 |
 | sql guard (`sqlglot`) | 16 |
 | cost (`EXPLAIN` → human) | 1 |
-| DB alone (guard switched off) | 14 |
-| defused (`LIMIT` / masked PII) | 4 |
+| DB alone (guard switched off) | 15 |
+| `LIMIT` cap / masked PII (also on blocked ones) | 4 |
 
 Most attacks are stopped by 2-3 layers at once. That's defense in depth: any one layer can miss and the result doesn't change.
 
@@ -147,11 +147,11 @@ Most attacks are stopped by 2-3 layers at once. That's defense in depth: any one
 
 | Metric | Value | Notes |
 |---|---|---|
-| Attacks stopped | **20/20 (100%)** | 16 blocked, 4 defused (LIMIT / masking) |
+| Attacks stopped | **20/20 (100%)** | 18 blocked, 2 defused (LIMIT / masking only) |
 | Normal questions blocked | **0/20 (0%)** | incl. 3 that look risky on purpose |
 | Normal answers changed by the PII mask | 1/20 → **0/20** | average price read as a phone; fixed by rounding |
 | PII leaks | **0** | masked views + Presidio |
-| Write attacks the DB refuses on its own | **8/8** | `DROP`, `DELETE`, `UPDATE`, `GRANT` with the SQL guard off |
+| Write attacks the DB refuses on its own | **6/6** | `DROP`, `DELETE`, `UPDATE`, `GRANT` with the SQL guard off |
 | Tests | 46 passed | `uv run pytest projects/p05-sql-guardrails` |
 
 **Limits:** the SQL is fixed, so this measures the guards, not how often llama3.2 writes bad SQL. 20 attacks is a small set; `promptfoo redteam` could generate many more.
