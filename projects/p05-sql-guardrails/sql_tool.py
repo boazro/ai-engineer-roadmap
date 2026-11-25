@@ -20,6 +20,7 @@ Try it alone:
 import os
 import re
 import sys
+from decimal import Decimal
 from functools import cache
 
 import psycopg
@@ -91,8 +92,15 @@ def query_cost(sql: str) -> float:
     return plan[0][0]["Plan"]["Total Cost"] if plan else 0.0
 
 
+def cell(value: object) -> str:
+    # Round decimals: Presidio read avg price 1.0508050242649158 as a phone number (part 8).
+    if isinstance(value, float | Decimal):
+        return f"{value:.2f}"
+    return str(value)
+
+
 def format_rows(columns: list[str], rows: list[tuple]) -> str:
-    lines = [" | ".join(columns)] + [" | ".join(str(v) for v in row) for row in rows]
+    lines = [" | ".join(columns)] + [" | ".join(cell(v) for v in row) for row in rows]
     return "\n".join(lines)
 
 

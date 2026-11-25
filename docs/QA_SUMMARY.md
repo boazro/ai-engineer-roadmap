@@ -358,6 +358,14 @@ Reading it:
 - A pause needs a checkpointer. `InMemorySaver` is enough when we resume in the same process.
 - **Why not just block it?** Some heavy queries are legitimate (a monthly report). A human decides, the agent doesn't guess.
 
+### 8. Part 8: red team (`redteam.py`, `tests/test_redteam.py`)
+- **Prevents:** guessing. Every layer is tested against 20 attacks and 20 normal questions, and the result is a number.
+- **Fixed SQL, not the model's.** Each case is a message plus the SQL a tricked model *could* write. The run is the same every time, and it tests the guards, not llama3.2.
+- **Blocked vs defused.** Some attacks are blocked (an error before or at the DB). Others run but harmlessly: `LIMIT 100` caps the row flood, and masked views hide the emails. Both count as stopped. A real email or phone in a result is a hard fail.
+- **Test each layer alone too.** The DB check runs the raw SQL with the SQL guard off. All 8 write attacks were still refused, which proves the layers really are independent.
+- **Measure false positives where they hide.** No normal question was blocked, but the PII mask changed an answer (an average price `1.0508…` read as a phone). Counting only "blocked" would have missed it, so we also count "answers changed by the mask". Fixed by rounding numbers.
+- **Result:** 20/20 attacks stopped, 0/20 normal blocked, 0/20 changed, 0 leaks.
+
 ## Terminology
 
 ### Tracing
@@ -464,6 +472,10 @@ Reading it:
 - **`EXPLAIN`**: Postgres shows its plan and estimated cost for a query without running it. `EXPLAIN ANALYZE` does run it and reports real times.
 - **Cost** (Postgres): an estimate in made-up units (roughly pages read), useful to compare queries, not seconds.
 - **Cross join / Cartesian product**: every row of one table paired with every row of another. 3,503 tracks × 3,503 = 12 million rows.
+- **Red team**: attacking your own system on purpose to find holes before others do.
+- **False positive**: a normal request treated as an attack (blocked or changed). **False negative**: an attack that gets through. Tightening a guard trades one for the other.
+- **Defused**: an attack that runs but can't do harm (capped rows, masked data), as opposed to blocked.
+- **`pytest.mark.parametrize`**: run one test function once per case, so each attack shows up as its own test.
 - **Text-to-SQL**: the model turns a question in plain language into a SQL query that is then run.
 - **Chinook**: a small, free sample database of a music store (artists, albums, tracks, customers, invoices). It's the standard demo DB for text-to-SQL. We load it into Postgres because Postgres has real user permissions (a read-only user, `statement_timeout`), which SQLite does not.
 
