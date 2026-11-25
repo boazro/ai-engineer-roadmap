@@ -38,7 +38,7 @@ New project? Copy the previous one forward (the `cp` command is in each project'
 | 2 | [RAG: hybrid, rerank, citations](projects/p02-rag-hybrid) | |
 | 3 | [MCP server](projects/p03-mcp-server) | |
 | 4 | [Agent: memory, HITL](projects/p04-agent-memory-hitl) | ✅ Resumes mid-approval after a restart, remembers users across threads; eval unchanged vs p03 (0.42, 50/50 identical replies) |
-| 5 | [SQL guardrails](projects/p05-sql-guardrails) | |
+| 5 | [SQL guardrails](projects/p05-sql-guardrails) | ✅ 20/20 red-team attacks stopped, 0/20 normal questions blocked, 0 PII leaks |
 | 6 | [Production deploy](projects/p06-production-deploy) | |
 | 7 | [Evals from logs](projects/p07-evals-from-logs) | |
 | 8 | [Semantic cache](projects/p08-semantic-cache) | |
