@@ -7,6 +7,8 @@ It is copied forward again when a later project needs it; the guarded query_db p
 """
 
 import os
+import uuid
+from collections.abc import Callable
 from typing import Any
 
 from dotenv import load_dotenv
@@ -14,8 +16,11 @@ from input_guard import InjectionError, check_input
 from langchain.agents import AgentState, create_agent
 from langchain.agents.middleware import before_agent
 from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_ollama import ChatOllama
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.runtime import Runtime
+from langgraph.types import Command
 from sql_tool import query_db
 
 load_dotenv()
@@ -48,18 +53,40 @@ def build_agent():
         tools=[query_db],
         middleware=[block_injection],
         system_prompt=SYSTEM_PROMPT,
+        # Part 7: query_db can pause (interrupt) for approval. A pause is a saved checkpoint,
+        # so the agent needs a checkpointer. In memory is enough: we resume in the same process.
+        checkpointer=InMemorySaver(),
     )
 
 
-def ask(agent, question: str) -> str:
-    """Run one question. Prints each SQL tool call, returns the final answer."""
-    result = agent.invoke({"messages": [{"role": "user", "content": question}]})
-    for msg in result["messages"]:
-        for call in getattr(msg, "tool_calls", []):
-            print(f"[tool call] {call['name']}({call['args']})")
-        if msg.type == "tool":
-            print(f"[tool result]\n{msg.content}\n")
-    return result["messages"][-1].content
+def ask_human(pending: dict) -> dict:
+    """Part 7: show the expensive query and ask. Returns what query_db's interrupt() gets back."""
+    print(f"\n=== APPROVAL NEEDED: cost {pending['cost']:,.0f} > {pending['max_cost']:,} ===")
+    print(pending["sql"])
+    approve = input("Run it? [y/N]: ").strip().lower() == "y"
+    return {"approve": approve, "sql": pending["sql"]}
+
+
+def ask(agent, question: str, approve: Callable[[dict], dict] = ask_human) -> str:
+    """Run one question; stop for a human at every pause. Prints each tool call and result.
+
+    approve decides at a pause (the CLI asks a human; tests can pass a function that answers).
+    """
+    config: RunnableConfig = {"configurable": {"thread_id": str(uuid.uuid4())}}  # one per question
+    run_input: Any = {"messages": [{"role": "user", "content": question}]}
+    shown = 0
+    while True:
+        result = agent.invoke(run_input, config=config)
+        for msg in result["messages"][shown:]:
+            for call in getattr(msg, "tool_calls", []):
+                print(f"[tool call] {call['name']}({call['args']})")
+            if msg.type == "tool":
+                print(f"[tool result]\n{msg.content}\n")
+        shown = len(result["messages"])
+        if "__interrupt__" not in result:
+            return result["messages"][-1].content
+        # Paused inside query_db. Answer, and continue the same thread from the checkpoint.
+        run_input = Command(resume=approve(result["__interrupt__"][0].value))
 
 
 if __name__ == "__main__":

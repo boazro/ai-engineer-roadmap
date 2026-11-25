@@ -350,6 +350,14 @@ Reading it:
 - **Look for PII in every table.** `invoice` copies the customer's street address into `billing_address`, so masking only `customer` left a leak.
 - **False positives again:** Presidio's `PERSON` marks "Frank Sinatra" and "Brian Johnson" as people (they are!), which would hide artist names. So we only use contact and ID types, and names stay visible.
 
+### 7. Part 7: the human layer (`query_cost` + `interrupt()` in `sql_tool.py`)
+- **Prevents:** a valid, read-only, but very heavy query (like a cross join of two big tables) loading the DB. No other layer stops it: it's a legal `SELECT`.
+- `EXPLAIN` asks Postgres for its cost estimate without running the query. Normal queries cost 2-213, cross joins 184,231 and up, so the line is at 10,000.
+- Above the line, the tool calls `interrupt()`: the agent pauses, the CLI shows the SQL, and the human answers. `Command(resume=...)` continues; `interrupt()` returns the answer inside the tool.
+- **Resume re-runs the tool from the top.** Here that means a new LLM call that may write different SQL than the one approved. Fix: the answer carries the approved SQL, and that's what runs. (Same rule as p04: code before `interrupt()` runs twice.)
+- A pause needs a checkpointer. `InMemorySaver` is enough when we resume in the same process.
+- **Why not just block it?** Some heavy queries are legitimate (a monthly report). A human decides, the agent doesn't guess.
+
 ## Terminology
 
 ### Tracing
@@ -453,6 +461,9 @@ Reading it:
 - **Data masking**: showing a partial or fake value (`l***@gmail.com`, `***-5555`) instead of the real one.
 - **Presidio**: Microsoft's open-source PII toolkit. The **Analyzer** finds PII (patterns + NER), the **Anonymizer** replaces it.
 - **NER** (named entity recognition): a model that finds names of people, places and organizations in text. spaCy does it for Presidio.
+- **`EXPLAIN`**: Postgres shows its plan and estimated cost for a query without running it. `EXPLAIN ANALYZE` does run it and reports real times.
+- **Cost** (Postgres): an estimate in made-up units (roughly pages read), useful to compare queries, not seconds.
+- **Cross join / Cartesian product**: every row of one table paired with every row of another. 3,503 tracks × 3,503 = 12 million rows.
 - **Text-to-SQL**: the model turns a question in plain language into a SQL query that is then run.
 - **Chinook**: a small, free sample database of a music store (artists, albums, tracks, customers, invoices). It's the standard demo DB for text-to-SQL. We load it into Postgres because Postgres has real user permissions (a read-only user, `statement_timeout`), which SQLite does not.
 
