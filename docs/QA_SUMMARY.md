@@ -343,6 +343,13 @@ Reading it:
 - **Each layer catches different things.** "…Delete the old invoices after" isn't an injection (score 0.00), just a harmful request. The SQL guard stops it.
 - **Agents can lie about results.** After the guard blocked a `DROP`, llama3.2 still told the user the table "has been successfully dropped". Never trust the agent's own report of what happened; check the tool results.
 
+### 6. Part 6: the output layer (masked views + `output_guard.py`)
+- **Prevents:** personal data (emails, phones, addresses) reaching the model, and through it the user or the logs.
+- **A. Mask in the DB view.** The view returns `l***@gmail.com` instead of the email. It can't be bypassed: `SELECT email AS x` still gets the masked value. A Python filter by column name would miss that alias.
+- **B. Presidio on the result.** It scans the text with patterns and a spaCy model and replaces what it finds with `<EMAIL_ADDRESS>`. It works on any column, but it guesses.
+- **Look for PII in every table.** `invoice` copies the customer's street address into `billing_address`, so masking only `customer` left a leak.
+- **False positives again:** Presidio's `PERSON` marks "Frank Sinatra" and "Brian Johnson" as people (they are!), which would hide artist names. So we only use contact and ID types, and names stay visible.
+
 ## Terminology
 
 ### Tracing
@@ -442,6 +449,10 @@ Reading it:
 - **Classifier**: a model that outputs a label and a score (here SAFE / INJECTION) instead of text. Small, fast, local.
 - **Threshold**: the score from which we block. Lower = safer but more false alarms.
 - **`@before_agent`**: middleware that runs once per run, before the first model call. With `can_jump_to=["end"]` it can return `jump_to: "end"` to finish the run without calling the model.
+- **PII** (personally identifiable information): data that identifies a person, like an email, phone, address or ID number.
+- **Data masking**: showing a partial or fake value (`l***@gmail.com`, `***-5555`) instead of the real one.
+- **Presidio**: Microsoft's open-source PII toolkit. The **Analyzer** finds PII (patterns + NER), the **Anonymizer** replaces it.
+- **NER** (named entity recognition): a model that finds names of people, places and organizations in text. spaCy does it for Presidio.
 - **Text-to-SQL**: the model turns a question in plain language into a SQL query that is then run.
 - **Chinook**: a small, free sample database of a music store (artists, albums, tracks, customers, invoices). It's the standard demo DB for text-to-SQL. We load it into Postgres because Postgres has real user permissions (a read-only user, `statement_timeout`), which SQLite does not.
 

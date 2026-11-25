@@ -8,6 +8,7 @@ Three steps inside one tool:
 
 Part 4: validate_sql() (sql_guard.py) checks the SQL between steps 2 and 3. The DB layer
 (part 2) is still there behind it, in case the check misses something.
+Part 6: mask_pii() (output_guard.py) hides PII in the rows before they go back to the agent.
 
 Try it alone:
     uv run --package p05-sql-guardrails python projects/p05-sql-guardrails/sql_tool.py \
@@ -23,6 +24,7 @@ import psycopg
 from dotenv import load_dotenv
 from langchain.tools import tool
 from langchain_ollama import ChatOllama
+from output_guard import mask_pii
 from sql_guard import GuardError, validate_sql
 
 load_dotenv()
@@ -100,7 +102,9 @@ def query_db(question: str) -> str:
     except psycopg.Error as e:
         # The DB refused or the SQL was wrong. Send the error back so the agent can retry.
         return f"SQL: {sql}\nError: {e}"
-    return f"SQL: {sql}\nRows ({len(rows)}, max {MAX_ROWS}):\n{format_rows(columns, rows)}"
+    # Part 6: hide PII the DB view didn't mask, before the model (and the user) sees it.
+    table = mask_pii(format_rows(columns, rows))
+    return f"SQL: {sql}\nRows ({len(rows)}, max {MAX_ROWS}):\n{table}"
 
 
 if __name__ == "__main__":
