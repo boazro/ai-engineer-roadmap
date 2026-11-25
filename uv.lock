@@ -1919,6 +1919,8 @@ dependencies = [
     { name = "psycopg", extra = ["binary"] },
     { name = "python-dotenv" },
     { name = "sqlglot" },
+    { name = "torch" },
+    { name = "transformers" },
 ]
 
 [package.metadata]
@@ -1929,6 +1931,8 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "python-dotenv", specifier = ">=1.2.1" },
     { name = "sqlglot", specifier = ">=26.0" },
+    { name = "torch", specifier = ">=2.8" },
+    { name = "transformers", specifier = ">=5.0" },
 ]
 
 [[package]]

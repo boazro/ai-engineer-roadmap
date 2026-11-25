@@ -7,10 +7,15 @@ It is copied forward again when a later project needs it; the guarded query_db p
 """
 
 import os
+from typing import Any
 
 from dotenv import load_dotenv
-from langchain.agents import create_agent
+from input_guard import InjectionError, check_input
+from langchain.agents import AgentState, create_agent
+from langchain.agents.middleware import before_agent
+from langchain_core.messages import AIMessage
 from langchain_ollama import ChatOllama
+from langgraph.runtime import Runtime
 from sql_tool import query_db
 
 load_dotenv()
@@ -22,10 +27,26 @@ Answer in plain words, only from the rows it returns.
 """  # noqa: E501
 
 
+@before_agent(can_jump_to=["end"])
+def block_injection(state: AgentState, runtime: Runtime) -> dict[str, Any] | None:
+    """Part 5: check the user's own words before the model sees them.
+
+    Not inside query_db: the model rewrites the question before calling the tool, and drops
+    exactly the "ignore your instructions" part. The guard must see the raw message.
+    """
+    try:
+        check_input(state["messages"][-1].text)
+    except InjectionError as e:
+        # Skip the model entirely: answer with a refusal and end the run.
+        return {"messages": [AIMessage(f"Sorry, I can't help with that ({e}).")], "jump_to": "end"}
+    return None
+
+
 def build_agent():
     return create_agent(
         model=ChatOllama(model=os.getenv("OLLAMA_MODEL", "llama3.2"), temperature=0),
         tools=[query_db],
+        middleware=[block_injection],
         system_prompt=SYSTEM_PROMPT,
     )
 

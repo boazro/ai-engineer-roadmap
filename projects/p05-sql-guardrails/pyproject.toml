@@ -12,6 +12,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "python-dotenv>=1.2.1",
     "sqlglot>=26.0",
+    "torch>=2.8",
+    "transformers>=5.0",
 ]
 
 [tool.uv]
