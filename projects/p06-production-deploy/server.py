@@ -7,23 +7,31 @@ Part 3: thread_id gives each conversation its own memory; POST /chat/stream send
 Part 6: settings come from environment variables (config.py) and are shown at startup.
 Part 7: GET /health (is the process alive?) and GET /ready (can it answer right now?);
         on SIGTERM, uvicorn finishes open requests before stopping.
+Part 8: logs are JSON lines on stdout (json_logs.py); one line per request, with a request ID.
 
 Run and try: see "Run" in README.md.
 """
 
 import json
+import logging
+import time
 import uuid
 from contextlib import asynccontextmanager
 
 import httpx
 from config import settings
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from json_logs import setup_logging
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from mcp import Client
 from mcp_tools import load_tools
 from pydantic import BaseModel, Field
 from rag_agent_v6 import MCP_SERVER, ask, build_agent, run_config
+
+# Part 8: set up logging first, so everything after this logs as JSON.
+setup_logging(settings.log_level)
+logger = logging.getLogger("api")
 
 
 # --- Startup and shutdown ---------------------------------------------------------------------
@@ -35,22 +43,59 @@ from rag_agent_v6 import MCP_SERVER, ask, build_agent, run_config
 # so this is safe to send to logs. A wrong value is the first thing to check when a deploy fails.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print(f"Settings: {settings.model_dump(mode='json')}", flush=True)
+    logger.info("settings", extra={"fields": {"settings": settings.model_dump(mode="json")}})
     async with (
         Client(MCP_SERVER) as client,
         AsyncSqliteSaver.from_conn_string(settings.checkpoint_db) as checkpointer,
     ):
         tools = await load_tools(client)
         app.state.agent = build_agent(tools, checkpointer, with_reports=False)
-        print("Startup complete: ready for requests", flush=True)
+        logger.info("startup complete: ready for requests")
         yield
         # Part 7: we get here only after uvicorn got SIGTERM (or Ctrl+C), stopped taking new
         # connections and let the open requests finish. Leaving the `async with` closes the
         # MCP server and the SQLite file cleanly, so no conversation is half-written.
-        print("Shutdown: open requests finished, closing MCP and checkpointer", flush=True)
+        logger.info("shutdown: open requests finished, closing MCP and checkpointer")
 
 
 app = FastAPI(title="RAG agent API", lifespan=lifespan)
+
+
+# --- Part 8: one log line per request -----------------------------------------------------------
+# A middleware wraps every request: code before call_next runs before the endpoint, code after
+# it runs once the endpoint returned.
+# - request_id: a short id per request. It's in the log line and sent back in the X-Request-ID
+#   header, so a user's error report ("request 3f2a...") leads straight to its log line. If a
+#   load balancer in front already set one, we keep it, so one id follows the request end to end.
+# - duration_ms: how long the request took. For /chat/stream this is until the first byte;
+#   the stream itself goes on after.
+# - We don't log the question: it can hold personal data, and logs are kept and read widely.
+# - Health checks come every few seconds, so they're DEBUG: hidden unless LOG_LEVEL=DEBUG.
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID", uuid.uuid4().hex[:12])[:64]
+    fields = {"request_id": request_id, "method": request.method, "path": request.url.path}
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        # The endpoint crashed: log the full error once, here, with its request_id. The caller
+        # gets only the request_id, never the traceback (it can reveal code, paths, hosts).
+        fields |= {"status": 500, "duration_ms": round((time.perf_counter() - start) * 1000)}
+        logger.exception("request failed", extra={"fields": fields})
+        response = JSONResponse(
+            {"error": "internal error", "request_id": request_id}, status_code=500
+        )
+        response.headers["X-Request-ID"] = request_id
+        return response
+    fields |= {
+        "status": response.status_code,
+        "duration_ms": round((time.perf_counter() - start) * 1000),
+    }
+    level = logging.DEBUG if request.url.path in ("/health", "/ready") else logging.INFO
+    logger.log(level, "request", extra={"fields": fields})
+    response.headers["X-Request-ID"] = request_id
+    return response
 
 
 # --- Request and response shapes --------------------------------------------------------------

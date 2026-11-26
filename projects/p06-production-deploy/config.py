@@ -9,6 +9,7 @@ Part 6: one image runs everywhere (laptop, Docker, cloud). Only the environment 
 """
 
 import os
+from typing import Literal
 
 from dotenv import load_dotenv
 from pydantic import HttpUrl, SecretStr
@@ -33,6 +34,8 @@ class Settings(BaseSettings):
     # Secrets are SecretStr: printing or logging them shows '**********', not the value.
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
+    # Part 8: how much to log. DEBUG also logs every health check. Any other value is an error.
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
 settings = Settings()

@@ -478,6 +478,15 @@ Reading it:
 - **Exec-form `CMD [...]`** makes uvicorn PID 1, so it gets the SIGTERM. The shell form runs it under `/bin/sh`, which doesn't pass the signal on.
 - **Checked:** with Ollama down, `/health` 200 and `/ready` 503. SIGTERM during a 15 s `/chat`: the chat still got 200, new connections were refused, exit code 0. In Docker: `(healthy)` after ~30 s.
 
+### 12. Part 8: JSON logs (`json_logs.py`, middleware in `server.py`)
+- **Prevents:** logs you can only search with regexes, log files lost when the container is replaced, and "it failed for me" reports you can't match to a log line.
+- **JSON, one object per line:** the log platform indexes the fields, so "status = 500" or "duration_ms > 20000" is a filter, not a regex. One error with its traceback stays one line.
+- **stdout, not files:** a container's files disappear with it; the platform collects stdout (12-factor rule 11). On Cloud Run, the fields `severity` and `message` become the level and summary in Cloud Logging.
+- **Middleware:** one place that sees every request. It logs `request_id`, `method`, `path`, `status`, `duration_ms`, and sends the id back in `X-Request-ID`.
+- **What not to log:** the question (personal data) and secrets. Health checks only at `DEBUG`: every few seconds, all identical, no value.
+- **Errors:** logged once with the full traceback; the caller gets only the `request_id`. A traceback can reveal code, file paths and hosts.
+- **Checked:** stdout is 100% JSON, locally and in Docker; a load balancer's request ID is kept; Ollama down → one `ERROR` line, safe 500 body.
+
 ## Terminology
 
 ### Tracing
@@ -639,6 +648,12 @@ Reading it:
 - **Grace period**: how long the platform waits between SIGTERM and SIGKILL (compose `stop_grace_period`; Docker's default is 10 s).
 - **`HEALTHCHECK`**: a Dockerfile line that makes Docker call a command regularly and show the container as `healthy` / `unhealthy`.
 - **PID 1**: the main process of a container; the one that gets Docker's signals.
+- **Structured logging**: logs as data (e.g. JSON fields), not free text, so they can be filtered and counted.
+- **stdout / stderr**: a process's two output streams: normal output and errors/warnings. Containers send both to the platform's log collector.
+- **Log level / severity**: how important a line is: `DEBUG` < `INFO` < `WARNING` < `ERROR`. `LOG_LEVEL` hides everything below it.
+- **Middleware**: code that runs around every request, before and after the endpoint.
+- **Request ID (correlation ID)**: a unique id per request, in its log lines and its response, so one request can be traced across logs and services. Header: `X-Request-ID`.
+- **Traceback**: the list of function calls that led to an error. Useful in logs, unsafe in a response to users.
 
 ## Learning resources
 
