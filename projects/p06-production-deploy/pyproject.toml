@@ -22,6 +22,14 @@ dependencies = [
     "rank-bm25>=0.2.2",
     "sentence-transformers>=6.3.0",
     "langgraph-checkpoint-sqlite>=3.0",
+    # From p05 (the guarded query_db and the input/output guards)
+    "psycopg[binary]>=3.2",
+    "presidio-analyzer>=2.2",
+    "presidio-anonymizer>=2.2",
+    # spaCy English model used by Presidio to find names (~400 MB, from the spaCy releases).
+    "en-core-web-lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl",
+    "sqlglot>=26.0",
+    "transformers>=5.0",
     # New in p06 (the web server)
     "fastapi>=0.115",
     "uvicorn>=0.32",
