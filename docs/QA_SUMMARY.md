@@ -431,6 +431,27 @@ Reading it:
 - **`SecretStr`:** a secret prints as `**********`. The server logs its settings at startup, so a deploy problem is easy to see, but it never leaks the secret.
 - **Checked:** the image has 0 `.env` files; a fake secret from `.env` reached the running container, and it appeared 0 times in the logs.
 
+### 8. Q&A: the 12-factor app
+- **What it is:** 12 rules for web apps that are easy to deploy and run in the cloud, written by Heroku engineers in 2011 (12factor.net). The core idea: **one build of the code runs anywhere; only its settings change.**
+- **Why it matters:** an app that follows them can be built, started, scaled, restarted and replaced by a cloud platform without the platform knowing anything about it.
+
+| # | Factor | In plain words | In p06 |
+|---|---|---|---|
+| 1 | Codebase | One repo, deployed many times (dev, staging, prod) | One branch, one image |
+| 2 | Dependencies | Declare every dependency; never rely on what the machine already has | `pyproject.toml` + `uv.lock` |
+| 3 | Config | Settings live in environment variables, not in the code | Part 6: `config.py`, `.env` |
+| 4 | Backing services | A database or LLM is just a URL you can swap | `OLLAMA_HOST` (Mac now, hosted model in part 10) |
+| 5 | Build, release, run | Build the image once, add config, run it. Never edit code on the server | Docker build → `env_file` → run |
+| 6 | Processes | The app keeps no state in its own memory or disk; state goes to a database | ⚠️ SQLite and `chroma_db` are still local files; managed storage later |
+| 7 | Port binding | The app serves HTTP on a port by itself | uvicorn on port 8000 |
+| 8 | Concurrency | Scale by running more copies, not a bigger machine | Cloud Run adds instances (part 10) |
+| 9 | Disposability | Start fast, shut down cleanly | Part 7: health checks, graceful shutdown |
+| 10 | Dev/prod parity | Keep dev as close to prod as possible | Compose runs the same image locally |
+| 11 | Logs | Write logs to stdout; the platform collects them | Part 8: JSON logs |
+| 12 | Admin processes | One-off jobs run with the same code and config | `load_scifact.py` |
+
+- Most of the remaining p06 parts are factors 3, 6, 8, 9 and 11 in practice.
+
 ## Terminology
 
 ### Tracing
@@ -574,7 +595,7 @@ Reading it:
 - **Package index**: a server packages are downloaded from. PyPI is the default; PyTorch runs its own with CPU-only and CUDA builds.
 - **CUDA**: NVIDIA's toolkit for running code on its GPUs. torch's default Linux build bundles it (~4 GB).
 - **Cold start**: the delay when a cloud service starts a new container for a request: pull the image, start the app. Bigger image = slower.
-- **12-factor app**: a well-known list of rules for apps that run in the cloud. Rule 3, "config": keep settings in environment variables, not in the code or the image.
+- **12-factor app**: 12 rules for apps that run in the cloud: one build runs anywhere, only settings change. Rule 3, "config": keep settings in environment variables, not in the code or the image. Full list in p06 §8.
 - **Secret**: a setting that gives access (API key, password, token). It must never be in git, in the image, or in logs.
 - **`.env` / `.env.example`**: `.env` holds your local values and is git-ignored; `.env.example` is the committed template with names only.
 - **`pydantic-settings` / `BaseSettings`**: a pydantic class that fills its fields from environment variables and checks their types.
