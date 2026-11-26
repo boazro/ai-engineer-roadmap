@@ -12,7 +12,7 @@ import os
 from typing import Literal
 
 from dotenv import load_dotenv
-from pydantic import HttpUrl, SecretStr
+from pydantic import Field, HttpUrl, SecretStr
 from pydantic_settings import BaseSettings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +36,15 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr = SecretStr("")
     # Part 8: how much to log. DEBUG also logs every health check. Any other value is an error.
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # Part 9: protecting /chat.
+    # The key callers must send in the X-API-Key header. No default on purpose: the server
+    # won't start without one, so it can never run open by mistake. At least 16 characters.
+    api_key: SecretStr = Field(min_length=16)
+    # Requests per minute per API key. Each question costs model time (or money with a
+    # hosted model), so one caller mustn't be able to use it all.
+    rate_limit_per_minute: int = Field(default=10, gt=0)
+    # Longest the agent may work on one question before we give up with 504.
+    request_timeout_s: float = Field(default=60, gt=0)
 
 
 settings = Settings()

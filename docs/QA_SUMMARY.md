@@ -489,6 +489,15 @@ Reading it:
 - **Errors:** logged once with the full traceback (`exception` field); the caller gets only the `request_id`. A traceback can reveal code, file paths and hosts.
 - **Checked:** a load balancer's request ID is kept; `"chat answered"` gets the request ID by itself; Ollama down → one `ERROR` line, safe 500 body.
 
+### 13. Part 9: protecting the endpoint (`security.py`, `config.py`, `server.py`)
+- **Prevents:** strangers using the agent and running up the bill, one caller using all the capacity, and requests that hang forever or cost a fortune (huge questions).
+- **FastAPI dependencies:** `Depends(rate_limit)` runs before the endpoint; `rate_limit` itself depends on `require_api_key`. Any `HTTPException` there stops the request before the agent runs.
+- **API key:** `X-API-Key` header vs `API_KEY`. Required setting with no default and a minimum length: **fail closed** (won't start) instead of **fail open** (run unprotected). `secrets.compare_digest` avoids timing attacks.
+- **Rate limit:** sliding window of 60 s per key, in memory → 429 + `Retry-After`. The key check runs first, so wrong keys can't use up a real key's limit. In-memory = per process; several copies need a shared counter (Redis) or a gateway.
+- **Timeout:** `asyncio.timeout` cancels the agent after `REQUEST_TIMEOUT_S` → 504. A stream already sent 200, so it reports the timeout as an event.
+- **Input size:** `max_length=2000` on the question caps the cost of one request (422 before the agent runs).
+- **In real products:** keys per customer (in a database, stored hashed), often handled by an **API gateway** in front, which also does rate limits. One shared key is enough for a demo.
+
 ## Terminology
 
 ### Tracing
@@ -656,6 +665,14 @@ Reading it:
 - **Middleware**: code that runs around every request, before and after the endpoint.
 - **structlog**: a Python logging library: log events with key=value fields, rendered (here) as JSON.
 - **Processor (structlog)**: a small function in a chain; each gets the log event as a dict and returns it changed. The last one renders the line.
+- **API key**: a secret string a caller sends with each request to prove it may use the API.
+- **401 / 429 / 504**: "Unauthorized" (no or wrong credentials), "Too Many Requests" (over the rate limit), "Gateway Timeout" (no answer in time).
+- **Rate limit / sliding window**: a cap on requests per caller per time; a sliding window counts the requests in the last N seconds, at any moment.
+- **`Retry-After`**: a response header telling the caller how many seconds to wait before trying again.
+- **Timing attack**: guessing a secret by measuring how long a comparison takes; `secrets.compare_digest` takes the same time either way.
+- **Fail closed / fail open**: on a missing or broken safety setting, refuse to run (closed) vs run without the protection (open). Security settings should fail closed.
+- **FastAPI dependency (`Depends`)**: a function FastAPI runs before an endpoint; it can check the request and stop it with an error.
+- **API gateway**: a service in front of the API that handles keys, rate limits and routing for it (e.g. Google API Gateway, Kong).
 - **contextvars**: Python's per-request (per-task) variables. structlog's `bind_contextvars` uses them to add fields like `request_id` to every line in a request.
 - **Request ID (correlation ID)**: a unique id per request, in its log lines and its response, so one request can be traced across logs and services. Header: `X-Request-ID`.
 - **Traceback**: the list of function calls that led to an error. Useful in logs, unsafe in a response to users.

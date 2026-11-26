@@ -19,7 +19,7 @@
 | 6 ✅ | Config and secrets: `config.py` (env variables, checked at startup), `.env.example` | One image per environment; secrets in the image or git; late failures from a bad setting |
 | 7 ✅ | Health checks (`/health`, `/ready`, Docker `HEALTHCHECK`) and graceful shutdown | Traffic sent to a server that isn't ready; requests dropped during a deploy |
 | 8 ✅ | Logs: one JSON line per request to stdout (structlog, `json_logs.py`), with a request ID | Logs you can't search, or log files lost with the container |
-| 9 | Protecting the endpoint: API key, rate limit, timeout | Strangers running up the bill or blocking the server |
+| 9 ✅ | Protecting the endpoint: API key, rate limit, timeout, question length (`security.py`) | Strangers running up the bill or blocking the server |
 | 10 | First cloud deploy (Cloud Run, registry, Secret Manager) | "It only runs on my laptop" |
 | 11 | CI/CD: GitHub Actions, evals as the gate | Manual deploys; a worse version reaching users |
 | 12 | Rollouts and rollback (staging, traffic split) | A bad deploy that's hard to undo |
@@ -41,28 +41,31 @@ cp projects/p04-agent-memory-hitl/{mcp_server,mcp_tools,eval_retrieval,metrics,l
 
 ```bash
 uv run --package p06-production-deploy python projects/p06-production-deploy/load_scifact.py   # once: builds chroma_db
-# optional: your own settings (see config.py for the defaults)
+# your settings: copy the template, then set API_KEY in .env (required, see the comment there)
 cp projects/p06-production-deploy/.env.example projects/p06-production-deploy/.env
 uv run --package p06-production-deploy uvicorn server:app --app-dir projects/p06-production-deploy --reload
 curl http://localhost:8000/
 curl http://localhost:8000/health   # alive?
 curl http://localhost:8000/ready    # can it answer? (503 if Ollama is down)
-curl -X POST http://localhost:8000/chat -H 'Content-Type: application/json' \
+# /chat needs the key: load it from .env into this shell
+export $(grep ^API_KEY= projects/p06-production-deploy/.env)
+curl -X POST http://localhost:8000/chat -H 'Content-Type: application/json' -H "X-API-Key: $API_KEY" \
      -d '{"question": "Aspirin reduces the risk of colorectal cancer."}'
 # continue the same conversation: send back the thread_id from the last answer
-curl -X POST http://localhost:8000/chat -H 'Content-Type: application/json' \
+curl -X POST http://localhost:8000/chat -H 'Content-Type: application/json' -H "X-API-Key: $API_KEY" \
      -d '{"question": "Which claims have I asked about?", "thread_id": "<thread_id>"}'
 # streaming (-N = print each event as it arrives)
-curl -N -X POST http://localhost:8000/chat/stream -H 'Content-Type: application/json' \
+curl -N -X POST http://localhost:8000/chat/stream -H 'Content-Type: application/json' -H "X-API-Key: $API_KEY" \
      -d '{"question": "Vitamin D prevents fractures."}'
 ```
 
-Open http://localhost:8000/docs to see and try every endpoint in the browser.
+Open http://localhost:8000/docs to see and try every endpoint in the browser ("Authorize" button: paste the key).
 
 ### In Docker
 
 ```bash
-# from the repo root; needs chroma_db (load_scifact.py above) and Ollama running on the Mac
+# from the repo root; needs chroma_db (load_scifact.py above), Ollama running on the Mac,
+# and .env with API_KEY (compose passes it in; without it the container exits at startup)
 docker compose -f projects/p06-production-deploy/docker-compose.yml up --build
 # port 8000 taken? API_PORT=8010 docker compose ... up --build
 docker compose -f projects/p06-production-deploy/docker-compose.yml down
@@ -205,6 +208,28 @@ docker compose -f projects/p06-production-deploy/docker-compose.yml logs api --n
 | `LOG_LEVEL=LOUD` | ✅ won't start: "Input should be 'DEBUG', 'INFO', 'WARNING' or 'ERROR'" |
 
 Also plain text: a few startup lines printed by libraries (torch, Hugging Face, Langfuse) and by the MCP server process. They aren't request logs; Cloud Logging still collects them, as unstructured text.
+
+## Part 9: protecting the endpoint
+
+A public URL can be called by anyone, and every question costs model time (or money with a hosted model). `/chat` and `/chat/stream` now check, in this order, before the agent runs:
+
+- **API key** (`security.py`): the `X-API-Key` header must match `API_KEY`. Wrong or missing → **401**. `API_KEY` has no default: the server won't start without one (at least 16 characters), so it can't run open by mistake. Compared with `secrets.compare_digest` (no timing hints).
+- **Rate limit**: at most `RATE_LIMIT_PER_MINUTE` (10) requests per key in any 60 s. Over → **429** with `Retry-After`. Kept in memory, so each server copy counts on its own; with several copies a shared store (Redis) or the API gateway does it.
+- **Question length**: 1–2000 characters, else **422**.
+- **Timeout**: `REQUEST_TIMEOUT_S` (60). `/chat` → **504**; `/chat/stream` already sent 200, so it sends `{"error": "timeout"}` and `[DONE]`.
+
+`/`, `/health` and `/ready` stay open: the platform calls them without a key.
+
+| Check | Result |
+|---|---|
+| No key / wrong key | ✅ 401 `missing or wrong API key` (also `/chat/stream`) |
+| `/health` without a key | ✅ 200 |
+| Right key | ✅ `/chat` 200 SUPPORT; `/chat/stream` tokens |
+| 2001-character question | ✅ 422 `String should have at most 2000 characters` |
+| `RATE_LIMIT_PER_MINUTE=3`: 4th request | ✅ 429, `retry-after: 58`; a wrong key still gets 401 |
+| `REQUEST_TIMEOUT_S=1` | ✅ `/chat` 504 `no answer within 1 s`; stream: `{"error": "timeout"}`, `[DONE]` |
+| `API_KEY` unset / empty / `short` | ✅ won't start (Docker: container exits, `api_key Field required`) |
+| The key in any log, local and Docker | ✅ 0 times |
 
 ## Results
 

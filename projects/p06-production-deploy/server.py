@@ -9,10 +9,13 @@ Part 7: GET /health (is the process alive?) and GET /ready (can it answer right 
         on SIGTERM, uvicorn finishes open requests before stopping.
 Part 8: logs are JSON lines on stdout (structlog, json_logs.py); one line per request, and
         every line logged during a request carries its request ID.
+Part 9: /chat and /chat/stream need an API key (X-API-Key header), are rate-limited per key
+        (security.py), cap the question's length, and give up after REQUEST_TIMEOUT_S.
 
 Run and try: see "Run" in README.md.
 """
 
+import asyncio
 import json
 import logging
 import time
@@ -22,7 +25,7 @@ from contextlib import asynccontextmanager
 import httpx
 import structlog
 from config import settings
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from json_logs import setup_logging
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
@@ -30,6 +33,7 @@ from mcp import Client
 from mcp_tools import load_tools
 from pydantic import BaseModel, Field
 from rag_agent_v6 import MCP_SERVER, ask, build_agent, run_config
+from security import rate_limit
 
 # Part 8: set up logging first, so our log lines after this are JSON.
 setup_logging(settings.log_level)
@@ -114,9 +118,11 @@ def ms(start: float) -> int:
 # rejected with a 422 error before our code runs.
 # No thread_id in the request = a new conversation. The server makes a new id and sends it
 # back; the client sends it again with the next question to continue the same conversation.
+# Part 9: max_length caps what one request can cost: a 1 MB "question" would fill the
+# model's context and run for minutes. Too long = 422, before the agent runs.
 class ChatRequest(BaseModel):
-    question: str
-    thread_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    question: str = Field(min_length=1, max_length=2000)
+    thread_id: str = Field(default_factory=lambda: str(uuid.uuid4()), max_length=100)
 
 
 class ChatResponse(BaseModel):
@@ -159,9 +165,18 @@ async def ready():
     return {"status": "ready"}
 
 
-@app.post("/chat")
+# Part 9: dependencies=[Depends(rate_limit)] runs security.py first: the API key check, then
+# the rate limit. /, /health and /ready stay open: the platform calls them without a key.
+# Timeout: if the agent is still working after REQUEST_TIMEOUT_S, it's stopped and the caller
+# gets 504 ("Gateway Timeout"), instead of waiting forever while the request holds a worker.
+@app.post("/chat", dependencies=[Depends(rate_limit)])
 async def chat(request: ChatRequest) -> ChatResponse:
-    answer = await ask(app.state.agent, request.question, thread_id=request.thread_id)
+    try:
+        async with asyncio.timeout(settings.request_timeout_s):
+            answer = await ask(app.state.agent, request.question, thread_id=request.thread_id)
+    except TimeoutError:
+        logger.warning("chat timed out", thread_id=request.thread_id)
+        raise HTTPException(504, f"no answer within {settings.request_timeout_s:g} s") from None
     # request_id is added by bind_contextvars in the middleware. Sizes only, not the text.
     logger.info("chat answered", thread_id=request.thread_id, answer_chars=len(answer))
     return ChatResponse(answer=answer, thread_id=request.thread_id)
@@ -170,18 +185,26 @@ async def chat(request: ChatRequest) -> ChatResponse:
 # Streaming: instead of one JSON at the end, the response stays open and the server writes
 # small events as they happen. SSE format: each event is a line "data: <text>" plus a blank line.
 # We send three kinds: the thread_id first, then one event per token, then "[DONE]".
-@app.post("/chat/stream")
+# Part 9: same key check, limit and timeout as /chat. The 200 status was already sent with the
+# first event, so a timeout can't become a 504 here: we send an "error" event instead.
+@app.post("/chat/stream", dependencies=[Depends(rate_limit)])
 async def chat_stream(request: ChatRequest) -> StreamingResponse:
     async def events():
         yield f"data: {json.dumps({'thread_id': request.thread_id})}\n\n"
-        async for token, meta in app.state.agent.astream(
-            {"messages": [{"role": "user", "content": request.question}]},
-            config=run_config(request.thread_id),
-            stream_mode="messages",
-        ):
-            # Only the model's text. Tool calls have no text; tool results come from another node.
-            if meta.get("langgraph_node") == "model" and token.text:
-                yield f"data: {json.dumps({'token': token.text})}\n\n"
+        try:
+            async with asyncio.timeout(settings.request_timeout_s):
+                async for token, meta in app.state.agent.astream(
+                    {"messages": [{"role": "user", "content": request.question}]},
+                    config=run_config(request.thread_id),
+                    stream_mode="messages",
+                ):
+                    # Only the model's text. Tool calls have no text; tool results come from
+                    # another node.
+                    if meta.get("langgraph_node") == "model" and token.text:
+                        yield f"data: {json.dumps({'token': token.text})}\n\n"
+        except TimeoutError:
+            logger.warning("chat stream timed out", thread_id=request.thread_id)
+            yield f"data: {json.dumps({'error': 'timeout'})}\n\n"
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")
