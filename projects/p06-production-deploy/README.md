@@ -14,6 +14,7 @@
 | 2 ✅ | `POST /chat`: the p04 agent behind the server | (the feature itself) |
 | 3 ✅ | `thread_id` memory + `POST /chat/stream` (SSE) | Forgetting the conversation; a blank screen for 15 s |
 | 4 ✅ | `Dockerfile` (multi-stage, uv, non-root) + `docker-compose.yml` | "Works on my machine"; running as root |
+| 4b ✅ | CPU-only torch on Linux: image 10.2 GB → 2.25 GB | Slow uploads and slow cold starts from 4 GB of unused GPU code |
 
 ## Start
 
@@ -105,7 +106,20 @@ Two bugs found only in the container:
 | `whoami` in the container | ✅ `app` |
 | `POST /chat` (aspirin claim) | ✅ `VERDICT: SUPPORT` with citations, ~21 s |
 | `POST /chat/stream` | ✅ tokens arrive one by one |
-| Image size | ❌ **10.2 GB**: `nvidia` 3.3 GB + `triton` 0.9 GB are GPU libraries torch pulls on Linux. There's no GPU in the container, so they're dead weight. Open item. |
+| Image size | ❌ **10.2 GB**: `nvidia` 3.3 GB + `triton` 0.9 GB are GPU libraries torch pulls on Linux. There's no GPU in the container, so they're dead weight. Fixed in 4b. |
+
+## Part 4b: a smaller image (CPU-only torch)
+
+`pyproject.toml` tells uv to take `torch` from PyTorch's CPU-only index (`download.pytorch.org/whl/cpu`) on Linux. `explicit = true` means only torch comes from there. `torch` is also listed as a direct dependency, because a source only applies to packages the project lists itself.
+
+The workspace has one `uv.lock`, so the change applies to every project on Linux. That's fine: none of them uses a GPU. On the Mac it's the same torch 2.15.0, and `mps` (Apple GPU) still works.
+
+| | Before | After |
+|---|---|---|
+| Image | 10.2 GB | **2.25 GB** |
+| `.venv` in the image | 6.2 GB | 1.6 GB |
+| torch | 2.15.0 + `nvidia-*`, `triton` | 2.15.0+cpu |
+| `POST /chat` (aspirin claim) | ✅ SUPPORT, ~21 s | ✅ SUPPORT, ~25 s, 0 errors |
 
 ## Results
 

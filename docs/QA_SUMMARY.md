@@ -397,7 +397,14 @@ Reading it:
 - **`--host 0.0.0.0`:** uvicorn's default `127.0.0.1` only accepts connections from inside the container, so the port mapping would reach nothing.
 - **Lesson 1, volume owner:** a new named volume takes the owner of the folder in the image. If the folder doesn't exist, it's root, and the `app` user can't write.
 - **Lesson 2, child process env:** the MCP library starts the server process with only safe env variables. `OLLAMA_HOST` was lost, and `localhost` inside a container means the container. It only worked on the Mac by luck. Fixed by passing `env=dict(os.environ)`.
-- **Open item:** the image is 10.2 GB. ~4.2 GB is GPU libraries (`nvidia`, `triton`) that torch pulls on Linux; the container has no GPU.
+- **Open item:** the image is 10.2 GB. ~4.2 GB is GPU libraries (`nvidia`, `triton`) that torch pulls on Linux; the container has no GPU. Fixed in 4b.
+
+### 5. Part 4b: a smaller image (CPU-only torch)
+- **Prevents:** a 10 GB image that's slow to push, slow for Cloud Run to pull on every cold start, and costly to store.
+- **How:** in p06's `pyproject.toml`, `[[tool.uv.index]]` adds PyTorch's CPU index, and `[tool.uv.sources]` says "torch comes from there, on Linux". `explicit = true` keeps every other package on PyPI.
+- **Why list `torch` directly?** It already came in through `sentence-transformers`, but a source applies only to dependencies the project lists itself.
+- **One lockfile for the workspace:** there is one torch per platform for all projects, so the change reaches p02–p05 on Linux too. That's harmless here, since nothing uses a GPU.
+- **Result:** 10.2 GB → 2.25 GB, and the agent answers the same.
 
 ## Terminology
 
@@ -539,6 +546,9 @@ Reading it:
 - **Volume**: storage that lives outside the container, so it survives restarts. A **bind mount** (`./chroma_db:/app/...`) shares a folder from your computer; a **named volume** (`hf_cache`) is managed by Docker.
 - **`host.docker.internal`**: the address of your computer as seen from inside a Docker Desktop container.
 - **Environment variable**: a name=value setting a process gets when it starts (e.g. `OLLAMA_HOST`). Child processes don't always get them all.
+- **Package index**: a server packages are downloaded from. PyPI is the default; PyTorch runs its own with CPU-only and CUDA builds.
+- **CUDA**: NVIDIA's toolkit for running code on its GPUs. torch's default Linux build bundles it (~4 GB).
+- **Cold start**: the delay when a cloud service starts a new container for a request: pull the image, start the app. Bigger image = slower.
 
 ## Learning resources
 

@@ -25,8 +25,20 @@ dependencies = [
     # New in p06 (the web server)
     "fastapi>=0.115",
     "uvicorn>=0.32",
+    # Listed here (it comes with sentence-transformers anyway) so the source below applies.
+    "torch>=2.8",
 ]
 
 [tool.uv]
 # Plain scripts, not an installable package.
 package = false
+
+# On Linux (the Docker image), install torch's CPU-only build. The normal Linux build bundles
+# ~4 GB of NVIDIA GPU libraries; the container has no GPU. On the Mac nothing changes.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true  # only torch comes from here; every other package still comes from PyPI
