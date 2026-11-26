@@ -452,6 +452,24 @@ Reading it:
 
 - Most of the remaining p06 parts are factors 3, 6, 8, 9 and 11 in practice.
 
+### 9. Q&A: why not call `os.getenv` everywhere?
+`os.getenv` itself is fine. The problem is calling it in many places:
+- **Defaults drift apart.** `OLLAMA_EMBED_MODEL` was read in both `load_scifact.py` and `eval_retrieval.py`, each with its own default. Change one and the index is built with one model and searched with another: a silent bug.
+- **Everything is a string.** `os.getenv("TIMEOUT")` gives `"30"`, not `30`, and `"false"` is truthy. A bad value shows up only when the code uses it, maybe an hour later, on a user's request.
+- **No single list of settings.** To know what the app needs in the cloud you must search every file. `Settings` is one class.
+- **A typo in the name isn't caught.** `os.getenv("OLAMA_HOST")` quietly returns `None` or the default.
+- **Secrets leak easily.** A plain string prints in full; `SecretStr` doesn't.
+- **Harder to test.** You have to change the global `os.environ`, instead of creating a `Settings` with other values.
+- **In the industry:** scattered `getenv` is common in scripts and early projects. Production apps use **one config module**: read once at startup, check the values, and everything else imports it. The tool differs by language (Python: `pydantic-settings`, which FastAPI's docs recommend; Node: `zod`/`envalid`; Spring: `@ConfigurationProperties`), but the idea is the same.
+- **Rule of thumb:** `os.getenv` only in the config file; `settings.x` everywhere else.
+
+### 10. Q&A: how does `SecretStr` hide the value?
+- It wraps the real string in a private field (`_secret_value`).
+- `print`, f-strings and logging call the object's `__str__` / `__repr__` methods, and `SecretStr` makes both return `**********` (`repr` gives `SecretStr('**********')`). `model_dump(mode="json")`, which our startup log uses, also gives `'**********'`.
+- The real value needs an explicit call: `s.get_secret_value()`. The long name is on purpose: a reviewer can see exactly where a secret is exposed.
+- **It's not encryption.** The value sits in memory as plain text, and any code in the process can read it. It only protects against **accidental** leaks (logs, error messages, debug prints), which is where most secret leaks happen. Printing the result of `get_secret_value()` still leaks it.
+- **In p06:** Langfuse reads its key from `os.environ` directly, not from `settings`, so here `SecretStr` only protects the startup log. Part 9's API key will be read with `get_secret_value()` in one place.
+
 ## Terminology
 
 ### Tracing
@@ -600,7 +618,9 @@ Reading it:
 - **`.env` / `.env.example`**: `.env` holds your local values and is git-ignored; `.env.example` is the committed template with names only.
 - **`pydantic-settings` / `BaseSettings`**: a pydantic class that fills its fields from environment variables and checks their types.
 - **Fail fast**: stop at startup on a bad setting, instead of starting and failing later on a real request.
-- **`SecretStr`**: a pydantic type that hides its value when printed (`**********`); read it on purpose with `.get_secret_value()`.
+- **`SecretStr`**: a pydantic type that hides its value when printed (`**********`); read it on purpose with `.get_secret_value()`. Not encryption, only protection from accidental leaks (p06 §10).
+- **Config module**: one file that reads all environment variables once, at startup, and checks them; the rest of the code imports from it (p06 §9).
+- **`__str__` / `__repr__`**: the Python methods that decide how an object looks when printed (`str`) or shown for debugging (`repr`).
 - **Secret manager**: a cloud service that stores secrets and gives them to the app at run time (e.g. Google Secret Manager, used in part 10).
 
 ## Learning resources
