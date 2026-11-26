@@ -4,7 +4,6 @@ Part 1: GET / answers "hello world".
 Part 2: POST /chat sends a question to the agent and returns its answer.
 Part 3: thread_id gives each conversation its own memory; POST /chat/stream sends the answer
         token by token (Server-Sent Events).
-Part 5: p05's guarded query_db joins the tools; every question passes the injection check.
 
 Run and try: see "Run" in README.md.
 """
@@ -20,7 +19,6 @@ from mcp import Client
 from mcp_tools import load_tools
 from pydantic import BaseModel, Field
 from rag_agent_v6 import CHECKPOINT_DB, MCP_SERVER, ask, build_agent, run_config
-from sql_tool import query_db
 
 
 # --- Startup and shutdown ---------------------------------------------------------------------
@@ -34,8 +32,7 @@ async def lifespan(app: FastAPI):
         Client(MCP_SERVER) as client,
         AsyncSqliteSaver.from_conn_string(CHECKPOINT_DB) as checkpointer,
     ):
-        # The SciFact tool from the MCP server, plus p05's guarded SQL tool.
-        tools = [*await load_tools(client), query_db]
+        tools = await load_tools(client)
         app.state.agent = build_agent(tools, checkpointer, with_reports=False)
         yield
 

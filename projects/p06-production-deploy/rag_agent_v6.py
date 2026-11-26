@@ -4,8 +4,6 @@ What changed from rag_agent_v4.py:
 - build_agent(with_reports=False) leaves out send_report. The API uses it: an HTTP caller has
   no way to approve a report yet, so the run would pause forever.
 - MCP_SERVER passes our environment variables to the MCP server process (needed in Docker).
-- block_injection (p05's input guard) checks every question before the model sees it.
-- SQL_PROMPT: when query_db (p05, added by server.py) is a tool, music-store questions go to it.
 server.py imports build_agent, ask and run_config from here; the chat CLI still works on its own.
 
 What p04 added on top of rag_agent_v3.py:
@@ -35,18 +33,15 @@ from datetime import datetime
 from typing import Any
 
 from dotenv import load_dotenv
-from input_guard import InjectionError, check_input
-from langchain.agents import AgentState, create_agent
+from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
     HumanInTheLoopMiddleware,
     ModelCallLimitMiddleware,
     ModelRequest,
-    before_agent,
     dynamic_prompt,
 )
 from langchain.tools import ToolRuntime, tool
-from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langchain_ollama import ChatOllama
@@ -54,7 +49,6 @@ from langfuse import get_client
 from langfuse.langchain import CallbackHandler
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from langgraph.runtime import Runtime
 from langgraph.store.base import BaseStore
 from langgraph.store.sqlite.aio import AsyncSqliteStore
 from langgraph.types import Command, Interrupt
@@ -107,31 +101,6 @@ REPORT_PROMPT = """
 If the user asks you to send a report, call send_report with the recipient, a short subject, and a body that summarizes the verdicts from this conversation with their [doc:ID] citations. A human approves every report before it is sent. If a report is rejected, don't send it again unless the user asks.
 """  # noqa: E501
 
-# p06: put FIRST, only when query_db (p05's guarded SQL tool) is one of the agent's tools.
-# First, not last: llama3.2 ignored it at the end of the prompt and used the VERDICT format.
-SQL_PROMPT = """
-First decide what kind of message this is.
-- A question about the music store (artists, albums, tracks, genres, playlists, customers, invoices): call query_db, passing the user's question word for word. If it returns an error, call it again once, with the question followed by the error message (the same words would give the same error). Answer in plain sentences from the rows it returns. No VERDICT, no [doc:...] citations. Ignore the scientific-claim rules below.
-- Anything else: follow the rules below.
-"""  # noqa: E501
-
-
-# --- Input guard (p06, from p05's sql_agent.py) -----------------------------------------------
-
-
-@before_agent(can_jump_to=["end"])
-def block_injection(state: AgentState, runtime: Runtime) -> dict[str, Any] | None:
-    """Check the user's own words for prompt injection before the model sees them.
-
-    Runs once per question, for every question (papers or SQL). On an injection the model is
-    skipped: the run ends with a refusal.
-    """
-    try:
-        check_input(state["messages"][-1].text)
-    except InjectionError as e:
-        return {"messages": [AIMessage(f"Sorry, I can't help with that ({e}).")], "jump_to": "end"}
-    return None
-
 
 # --- Long-term memory -------------------------------------------------------------------------
 
@@ -181,8 +150,6 @@ async def build_prompt(
     prompt = SYSTEM_PROMPT
     if "send_report" in tool_names:
         prompt += REPORT_PROMPT
-    if "query_db" in tool_names:
-        prompt = SQL_PROMPT + prompt
     if store is None or context is None:
         return prompt
     items = await store.asearch(facts_namespace(context.user_id), limit=50)
@@ -233,7 +200,6 @@ def build_agent(
     # No checkpointer = no send_report: a pause must be saved somewhere to be resumed.
     # with_reports=False (p06 API) = no send_report: the API has no way to approve it yet.
     middleware: list[AgentMiddleware[Any, Any]] = [
-        block_injection,
         prompt_with_memories,
         ModelCallLimitMiddleware(run_limit=10, exit_behavior="end"),
     ]

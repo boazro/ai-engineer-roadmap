@@ -12,8 +12,6 @@ services:
     environment:
       # Ollama runs on your Mac, not in the container. host.docker.internal = "the Mac".
       OLLAMA_HOST: http://host.docker.internal:11434
-      # Chinook (p05) in the shared Postgres on the Mac (`make up`), as the read-only user.
-      CHINOOK_URL: postgresql://chinook_reader:reader@host.docker.internal:5432/chinook
     volumes:
       # The data isn't in the image (it's large and git-ignored). For now we lend it from the
       # Mac; in production it moves to a managed vector DB.

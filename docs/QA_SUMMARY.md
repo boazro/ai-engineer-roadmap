@@ -406,14 +406,6 @@ Reading it:
 - **One lockfile for the workspace:** there is one torch per platform for all projects, so the change reaches p02–p05 on Linux too. That's harmless here, since nothing uses a GPU.
 - **Result:** 10.2 GB → 2.25 GB, and the agent answers the same.
 
-### 6. Part 5: p05's guarded `query_db` in the full agent
-- **Prevents:** SQL attacks and prompt injection reaching the DB or the model through a public API. All p05 layers come along unchanged.
-- **Fail closed:** p05 paused expensive queries for a human (`interrupt()`). The API has no human to ask, so now the tool just refuses. When a check can't be done, the safe default is "no".
-- **The injection check covers everything:** it's middleware on the whole agent (`@before_agent`), so a paper claim is checked too, not only SQL questions.
-- **Prompt order matters for a small model:** the SQL rule at the end of the prompt was ignored. Put first, with "word for word", it worked for simple questions.
-- **Two rules can fight:** "pass the question word for word" + "retry on error" = the same question → the same SQL → the same error, 10 times. p04's **model-call limit** ended the loop; that's what it's for. Fix: retry once, with the error added to the question.
-- **Limit reached:** llama3.2 still sometimes merges rows wrongly or uses the paper format. We stop prompt-tuning here; evals measure it, and a stronger model fixes it.
-
 ## Terminology
 
 ### Tracing
@@ -557,8 +549,6 @@ Reading it:
 - **Package index**: a server packages are downloaded from. PyPI is the default; PyTorch runs its own with CPU-only and CUDA builds.
 - **CUDA**: NVIDIA's toolkit for running code on its GPUs. torch's default Linux build bundles it (~4 GB).
 - **Cold start**: the delay when a cloud service starts a new container for a request: pull the image, start the app. Bigger image = slower.
-- **Fail closed**: when a check can't be done (here: no human to approve), refuse. **Fail open** would let it through.
-- **Routing** (tools): the model choosing which tool fits the question (`search_papers` vs `query_db`). Small models route worse, especially with long prompts.
 
 ## Learning resources
 
