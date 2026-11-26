@@ -491,9 +491,11 @@ Reading it:
 
 ### 13. Part 9: protecting the endpoint (`security.py`, `config.py`, `server.py`)
 - **Prevents:** strangers using the agent and running up the bill, one caller using all the capacity, and requests that hang forever or cost a fortune (huge questions).
-- **FastAPI dependencies:** `Depends(rate_limit)` runs before the endpoint; `rate_limit` itself depends on `require_api_key`. Any `HTTPException` there stops the request before the agent runs.
-- **API key:** `X-API-Key` header vs `API_KEY`. Required setting with no default and a minimum length: **fail closed** (won't start) instead of **fail open** (run unprotected). `secrets.compare_digest` avoids timing attacks.
-- **Rate limit:** sliding window of 60 s per key, in memory → 429 + `Retry-After`. The key check runs first, so wrong keys can't use up a real key's limit. In-memory = per process; several copies need a shared counter (Redis) or a gateway.
+- **FastAPI dependency:** `Depends(require_api_key)` runs before the endpoint; an `HTTPException` there stops the request before the agent runs.
+- **API key:** `Authorization: Bearer <key>` (the HTTP standard header; `HTTPBearer` reads it) vs `API_KEY`. A 401 says `WWW-Authenticate: Bearer`. Required setting with no default and a minimum length: **fail closed** (won't start) instead of **fail open** (run unprotected). `secrets.compare_digest` avoids timing attacks.
+- **Rate limit (slowapi):** `@limiter.shared_limit("10/minute", scope="chat")`, moving window, counted per hash of the key → 429 + `Retry-After`, and `X-RateLimit-*` headers on every answer. The key check runs first, so wrong keys can't use up a real key's limit.
+- **Gotcha found in testing:** plain `@limiter.limit` counts each endpoint on its own, so `/chat` and `/chat/stream` gave 10 each. `shared_limit` with one `scope` gives one counter.
+- **slowapi's rules:** the endpoint must take `request: Request` (and `response: Response` for the headers), so the JSON body is renamed `body`. Counters are in memory (per process) unless `storage_uri="redis://..."`.
 - **Timeout:** `asyncio.timeout` cancels the agent after `REQUEST_TIMEOUT_S` → 504. A stream already sent 200, so it reports the timeout as an event.
 - **Input size:** `max_length=2000` on the question caps the cost of one request (422 before the agent runs).
 - **In real products:** keys per customer (in a database, stored hashed), often handled by an **API gateway** in front, which also does rate limits. One shared key is enough for a demo.
@@ -668,6 +670,9 @@ Reading it:
 - **API key**: a secret string a caller sends with each request to prove it may use the API.
 - **401 / 429 / 504**: "Unauthorized" (no or wrong credentials), "Too Many Requests" (over the rate limit), "Gateway Timeout" (no answer in time).
 - **Rate limit / sliding window**: a cap on requests per caller per time; a sliding window counts the requests in the last N seconds, at any moment.
+- **`Authorization: Bearer <token>`**: the standard HTTP header for sending a token or API key; "Bearer" = "whoever holds this token may use it".
+- **slowapi**: a rate-limit library for FastAPI/Starlette, built on the `limits` library; counters in memory or Redis.
+- **Fixed window / moving window**: a fixed window resets at the start of each minute (a caller can send 2× around the reset); a moving (sliding) window counts the last 60 s at any moment.
 - **`Retry-After`**: a response header telling the caller how many seconds to wait before trying again.
 - **Timing attack**: guessing a secret by measuring how long a comparison takes; `secrets.compare_digest` takes the same time either way.
 - **Fail closed / fail open**: on a missing or broken safety setting, refuse to run (closed) vs run without the protection (open). Security settings should fail closed.

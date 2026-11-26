@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     # Part 8: how much to log. DEBUG also logs every health check. Any other value is an error.
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # Part 9: protecting /chat.
-    # The key callers must send in the X-API-Key header. No default on purpose: the server
+    # The key callers send as "Authorization: Bearer <key>". No default on purpose: the server
     # won't start without one, so it can never run open by mistake. At least 16 characters.
     api_key: SecretStr = Field(min_length=16)
     # Requests per minute per API key. Each question costs model time (or money with a
