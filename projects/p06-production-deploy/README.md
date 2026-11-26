@@ -16,6 +16,16 @@
 | 4 ✅ | `Dockerfile` (multi-stage, uv, non-root) + `docker-compose.yml` | "Works on my machine"; running as root |
 | 4b ✅ | CPU-only torch on Linux: image 10.2 GB → 2.25 GB | Slow uploads and slow cold starts from 4 GB of unused GPU code |
 | 5 ↩️ | p05's guarded `query_db` + injection check: added, then **reverted** | A 3.37 GB image for a demo; see "Part 5 (reverted)" |
+| 6 ✅ | Config and secrets: `config.py` (env variables, checked at startup), `.env.example` | One image per environment; secrets in the image or git; late failures from a bad setting |
+| 7 | Health checks (`/health`, `/ready`) and graceful shutdown | Traffic sent to a server that isn't ready; requests dropped during a deploy |
+| 8 | Logs: one JSON line per request to stdout | Logs you can't search, or log files lost with the container |
+| 9 | Protecting the endpoint: API key, rate limit, timeout | Strangers running up the bill or blocking the server |
+| 10 | First cloud deploy (Cloud Run, registry, Secret Manager) | "It only runs on my laptop" |
+| 11 | CI/CD: GitHub Actions, evals as the gate | Manual deploys; a worse version reaching users |
+| 12 | Rollouts and rollback (staging, traffic split) | A bad deploy that's hard to undo |
+| 13 | Monitoring in production (Langfuse traces, alerts) | Finding out from users that it's broken |
+
+From part 6 on, p06 teaches deployment only; the agent's logic doesn't change.
 
 ## Start
 
@@ -31,6 +41,8 @@ cp projects/p04-agent-memory-hitl/{mcp_server,mcp_tools,eval_retrieval,metrics,l
 
 ```bash
 uv run --package p06-production-deploy python projects/p06-production-deploy/load_scifact.py   # once: builds chroma_db
+# optional: your own settings (see config.py for the defaults)
+cp projects/p06-production-deploy/.env.example projects/p06-production-deploy/.env
 uv run --package p06-production-deploy uvicorn server:app --app-dir projects/p06-production-deploy --reload
 curl http://localhost:8000/
 curl -X POST http://localhost:8000/chat -H 'Content-Type: application/json' \
@@ -127,6 +139,26 @@ The workspace has one `uv.lock`, so the change applies to every project on Linux
 Commit `113ef00` added p05's `query_db` tool and the injection check on every question. It worked (2/3 music questions right, injection refused), but the image grew from 2.25 GB to **3.37 GB** (Presidio, the spaCy model, transformers), plus a ~0.7 GB DeBERTa download on first start. That's a lot for a demo, so it was reverted to keep the deployed image light. See the commit for the code and test results.
 
 Trade-off: the public API has **no prompt-injection check** now. A lighter guard (a hosted classifier, or a stronger model) can come back later.
+
+## Part 6: config and secrets
+
+`config.py` holds every setting in one `Settings` class (`pydantic-settings`). Each field comes from the environment variable with the same name. The agent, the retriever and the server read `settings.<name>` instead of calling `os.getenv` in different files.
+
+- **Where a value comes from**, highest wins: a real environment variable → `projects/p06-production-deploy/.env` → the default in `config.py`.
+- **`.env`** is git-ignored and never copied into the image. `.env.example` is the committed template. `docker-compose.yml` passes `.env` in at run time (`env_file`, optional). In the cloud, Secret Manager does this (part 10).
+- **Checked at startup:** a bad value stops the server before it takes any request.
+- **Secrets are `SecretStr`:** the startup log shows the settings, but secrets as `**********`.
+
+| Check | Result |
+|---|---|
+| `OLLAMA_HOST=localhost-11434` | ✅ won't start: "ollama_host: Input should be a valid URL" |
+| `.env` has `OLLAMA_MODEL=from-dotenv` | ✅ `settings.ollama_model == "from-dotenv"` |
+| … and `OLLAMA_MODEL=from-env-var` is set too | ✅ the env variable wins |
+| Startup log with `LANGFUSE_SECRET_KEY` set | ✅ `'langfuse_secret_key': '**********'`, value found 0 times |
+| Docker: `.env` files inside the image | ✅ 0 |
+| Docker: secret from `.env` in the running container | ✅ set, and 0 times in the logs |
+| Docker: `ollama_host` in the startup log | ✅ `http://host.docker.internal:11434/` (compose's `environment:` wins over `.env`) |
+| `POST /chat` (aspirin claim), local and Docker | ✅ `VERDICT: SUPPORT` |
 
 ## Results
 

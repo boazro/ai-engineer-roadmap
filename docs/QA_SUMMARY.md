@@ -373,6 +373,18 @@ Reading it:
 - `app = FastAPI()` is the application. `@app.get("/")` says: when a `GET` request comes to `/`, run this function. The returned dict is sent back as JSON.
 - FastAPI doesn't listen on a port by itself. **uvicorn** runs it: `uvicorn server:app` means "in file `server.py`, serve the object `app`". `--reload` restarts it when you save the file (development only).
 - `/docs` is free: FastAPI builds an interactive page of all endpoints from the code.
+- **The `FastAPI(...)` constructor (Q&A):** it returns the app object. Endpoints attach to it (`@app.get`, `@app.post`), uvicorn runs it (`uvicorn server:app`), and it holds shared objects (`app.state.agent`). Every argument is optional; the useful ones:
+
+  | Argument | What it does | Used by us |
+  |---|---|---|
+  | `title` | Name shown on `/docs` | ✅ |
+  | `lifespan` | Startup/shutdown code (open MCP client, DB once) | ✅ |
+  | `version`, `description` | Shown on `/docs` | |
+  | `docs_url` | Where the docs page lives; `None` turns it off (common in production) | |
+  | `dependencies` | Runs before every endpoint, e.g. an API-key check | later (auth) |
+  | `middleware` | Wraps every request, e.g. CORS, rate limiting | later |
+  | `exception_handlers` | Custom responses on errors | |
+  | `debug` | Full errors in responses (development only) | |
 
 ### 2. Part 2: the agent behind `POST /chat`
 - `rag_agent_v6.py` is p04's agent, copied unchanged. The server just imports `build_agent` and `ask`; the web layer and the agent stay separate.
@@ -405,6 +417,19 @@ Reading it:
 - **Why list `torch` directly?** It already came in through `sentence-transformers`, but a source applies only to dependencies the project lists itself.
 - **One lockfile for the workspace:** there is one torch per platform for all projects, so the change reaches p02–p05 on Linux too. That's harmless here, since nothing uses a GPU.
 - **Result:** 10.2 GB → 2.25 GB, and the agent answers the same.
+
+### 6. Part 5 was reverted
+- p05's guards (SQL tool, injection check, PII mask) worked but made the image 3.37 GB. They were reverted to keep the deployed image light. Trade-off: no injection check on the public API for now.
+- From here on, p06 teaches deployment only, with no changes to the agent's logic.
+
+### 7. Part 6: config and secrets (`config.py`, `.env.example`)
+- **Prevents:** a different image per environment, secrets baked into the image or committed to git, and a typo in a setting that only shows up on a user's request.
+- **One image, many environments.** All settings come from environment variables. The laptop, Docker and Cloud Run run the same image with different variables. This is the "config" rule of the **12-factor app**.
+- **`pydantic-settings`:** `Settings` reads each field from the env variable with the same name (`ollama_host` ← `OLLAMA_HOST`) and checks its type. `OLLAMA_HOST=localhost-11434` stops the server at startup with "Input should be a valid URL" (**fail fast**).
+- **Where values come from, highest wins:** real env variable → `.env` → default in `config.py`.
+- **`.env`** is for your laptop only: git-ignored, never copied into the image (the `.dockerignore` allow-list). `.env.example` is committed and lists every setting, with no real values. Compose passes `.env` in at run time (`env_file`). In the cloud, a secret manager does that job.
+- **`SecretStr`:** a secret prints as `**********`. The server logs its settings at startup, so a deploy problem is easy to see, but it never leaks the secret.
+- **Checked:** the image has 0 `.env` files; a fake secret from `.env` reached the running container, and it appeared 0 times in the logs.
 
 ## Terminology
 
@@ -549,6 +574,13 @@ Reading it:
 - **Package index**: a server packages are downloaded from. PyPI is the default; PyTorch runs its own with CPU-only and CUDA builds.
 - **CUDA**: NVIDIA's toolkit for running code on its GPUs. torch's default Linux build bundles it (~4 GB).
 - **Cold start**: the delay when a cloud service starts a new container for a request: pull the image, start the app. Bigger image = slower.
+- **12-factor app**: a well-known list of rules for apps that run in the cloud. Rule 3, "config": keep settings in environment variables, not in the code or the image.
+- **Secret**: a setting that gives access (API key, password, token). It must never be in git, in the image, or in logs.
+- **`.env` / `.env.example`**: `.env` holds your local values and is git-ignored; `.env.example` is the committed template with names only.
+- **`pydantic-settings` / `BaseSettings`**: a pydantic class that fills its fields from environment variables and checks their types.
+- **Fail fast**: stop at startup on a bad setting, instead of starting and failing later on a real request.
+- **`SecretStr`**: a pydantic type that hides its value when printed (`**********`); read it on purpose with `.get_secret_value()`.
+- **Secret manager**: a cloud service that stores secrets and gives them to the app at run time (e.g. Google Secret Manager, used in part 10).
 
 ## Learning resources
 

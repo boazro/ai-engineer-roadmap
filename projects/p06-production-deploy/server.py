@@ -4,6 +4,7 @@ Part 1: GET / answers "hello world".
 Part 2: POST /chat sends a question to the agent and returns its answer.
 Part 3: thread_id gives each conversation its own memory; POST /chat/stream sends the answer
         token by token (Server-Sent Events).
+Part 6: settings come from environment variables (config.py) and are shown at startup.
 
 Run and try: see "Run" in README.md.
 """
@@ -12,13 +13,14 @@ import json
 import uuid
 from contextlib import asynccontextmanager
 
+from config import settings
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from mcp import Client
 from mcp_tools import load_tools
 from pydantic import BaseModel, Field
-from rag_agent_v6 import CHECKPOINT_DB, MCP_SERVER, ask, build_agent, run_config
+from rag_agent_v6 import MCP_SERVER, ask, build_agent, run_config
 
 
 # --- Startup and shutdown ---------------------------------------------------------------------
@@ -26,11 +28,14 @@ from rag_agent_v6 import CHECKPOINT_DB, MCP_SERVER, ask, build_agent, run_config
 # Starting the MCP server and loading the retriever is slow, so we do it once here, not on
 # every request. The agent is kept on app.state so every request can reach it.
 # The checkpointer saves each conversation in a SQLite file, keyed by thread_id.
+# Part 6: print the settings this server really runs with. SecretStr fields show '**********',
+# so this is safe to send to logs. A wrong value is the first thing to check when a deploy fails.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    print(f"Settings: {settings.model_dump(mode='json')}", flush=True)
     async with (
         Client(MCP_SERVER) as client,
-        AsyncSqliteSaver.from_conn_string(CHECKPOINT_DB) as checkpointer,
+        AsyncSqliteSaver.from_conn_string(settings.checkpoint_db) as checkpointer,
     ):
         tools = await load_tools(client)
         app.state.agent = build_agent(tools, checkpointer, with_reports=False)

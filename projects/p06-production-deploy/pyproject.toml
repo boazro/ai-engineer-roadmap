@@ -25,6 +25,7 @@ dependencies = [
     # New in p06 (the web server)
     "fastapi>=0.115",
     "uvicorn>=0.32",
+    "pydantic-settings>=2.6",  # part 6: settings from environment variables
     # Listed here (it comes with sentence-transformers anyway) so the source below applies.
     "torch>=2.8",
 ]

@@ -4,6 +4,7 @@ What changed from rag_agent_v4.py:
 - build_agent(with_reports=False) leaves out send_report. The API uses it: an HTTP caller has
   no way to approve a report yet, so the run would pause forever.
 - MCP_SERVER passes our environment variables to the MCP server process (needed in Docker).
+- Part 6: settings (model, Ollama address, checkpoint file) come from config.py.
 server.py imports build_agent, ask and run_config from here; the chat CLI still works on its own.
 
 What p04 added on top of rag_agent_v3.py:
@@ -32,7 +33,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from dotenv import load_dotenv
+from config import settings
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -55,11 +56,9 @@ from langgraph.types import Command, Interrupt
 from mcp import Client, StdioServerParameters
 from mcp_tools import load_tools
 
-load_dotenv()
 langfuse_handler = CallbackHandler()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODEL_NAME = os.getenv("OLLAMA_MODEL", "llama3.2")  # must support tool calling
 
 # The same thing as the "course-rag" entry in claude_desktop_config.json: how to start the server.
 # sys.executable = this venv's python, so the server runs with the same packages.
@@ -73,7 +72,7 @@ MCP_SERVER = StdioServerParameters(
 )
 
 # Short-term memory lives in this file (git-ignored). One row per saved step, per thread_id.
-CHECKPOINT_DB = os.path.join(HERE, "checkpoints.sqlite")
+CHECKPOINT_DB = settings.checkpoint_db
 # Long-term memory: facts per user, shared by all of that user's threads (git-ignored).
 MEMORY_DB = os.path.join(HERE, "memory.sqlite")
 # Where send_report "sends" to: one markdown file per report (git-ignored). A stand-in for email.
@@ -209,7 +208,9 @@ def build_agent(
         tools = [*tools, send_report]
         middleware.append(hitl)
     return create_agent(
-        model=ChatOllama(model=MODEL_NAME, temperature=0),
+        model=ChatOllama(
+            model=settings.ollama_model, base_url=str(settings.ollama_host), temperature=0
+        ),
         tools=tools,
         middleware=middleware,
         checkpointer=checkpointer,

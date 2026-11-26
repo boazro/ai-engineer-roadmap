@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 
 import pandas as pd
+from config import settings
 from langchain_chroma import Chroma
 from langchain_ollama import OllamaEmbeddings
 from metrics import mrr, ndcg_at, recall_at
@@ -25,7 +26,9 @@ RESULTS_DIR = os.path.join(HERE, "results")
 K = 10  # how many docs each retriever returns; every metric below is computed from this top-10
 
 vectorstore = Chroma(
-    embedding_function=OllamaEmbeddings(model=os.getenv("OLLAMA_EMBED_MODEL", "nomic-embed-text")),
+    embedding_function=OllamaEmbeddings(
+        model=settings.ollama_embed_model, base_url=str(settings.ollama_host)
+    ),
     persist_directory=os.path.join(HERE, "chroma_db"),
     collection_name="scifact",
 )

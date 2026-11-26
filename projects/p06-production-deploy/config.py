@@ -1,0 +1,38 @@
+"""All the app's settings in one place, read from environment variables.
+
+Part 6: one image runs everywhere (laptop, Docker, cloud). Only the environment variables change.
+
+- Locally you can put them in projects/p06-production-deploy/.env (copy .env.example).
+  .env is git-ignored and never copied into the image.
+- In Docker / the cloud they are real environment variables (compose, Cloud Run, a secret
+  manager). A real environment variable always wins over .env.
+"""
+
+import os
+
+from dotenv import load_dotenv
+from pydantic import HttpUrl, SecretStr
+from pydantic_settings import BaseSettings
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# Copy .env into os.environ (only variables that aren't set already), so libraries that read
+# os.environ themselves (Langfuse, the MCP server process) see the same values.
+load_dotenv(os.path.join(HERE, ".env"))
+
+
+# Each field is read from the environment variable with the same name, in capitals
+# (ollama_host <- OLLAMA_HOST). The type is checked: a bad value stops the server at startup
+# with a clear error, instead of failing later on some user's request.
+class Settings(BaseSettings):
+    ollama_host: HttpUrl = HttpUrl("http://localhost:11434")
+    ollama_model: str = "llama3.2"  # must support tool calling
+    ollama_embed_model: str = "nomic-embed-text"
+    # Where conversations are saved. In the cloud this becomes a managed database.
+    checkpoint_db: str = os.path.join(HERE, "checkpoints.sqlite")
+    # Secrets are SecretStr: printing or logging them shows '**********', not the value.
+    langfuse_public_key: str = ""
+    langfuse_secret_key: SecretStr = SecretStr("")
+
+
+settings = Settings()
