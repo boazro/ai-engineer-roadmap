@@ -17,6 +17,9 @@ services:
     environment:
       # Ollama runs on your Mac, not in the container. host.docker.internal = "the Mac".
       OLLAMA_HOST: http://host.docker.internal:11434
+    # Part 7: on `docker compose down` / `stop`, Docker sends SIGTERM, waits this long, then
+    # SIGKILL. The default 10 s would cut off a ~20 s /chat; uvicorn itself gives up after 50 s.
+    stop_grace_period: 60s
     volumes:
       # The data isn't in the image (it's large and git-ignored). For now we lend it from the
       # Mac; in production it moves to a managed vector DB.

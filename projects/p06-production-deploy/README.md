@@ -17,7 +17,7 @@
 | 4b ✅ | CPU-only torch on Linux: image 10.2 GB → 2.25 GB | Slow uploads and slow cold starts from 4 GB of unused GPU code |
 | 5 ↩️ | p05's guarded `query_db` + injection check: added, then **reverted** | A 3.37 GB image for a demo; see "Part 5 (reverted)" |
 | 6 ✅ | Config and secrets: `config.py` (env variables, checked at startup), `.env.example` | One image per environment; secrets in the image or git; late failures from a bad setting |
-| 7 | Health checks (`/health`, `/ready`) and graceful shutdown | Traffic sent to a server that isn't ready; requests dropped during a deploy |
+| 7 ✅ | Health checks (`/health`, `/ready`, Docker `HEALTHCHECK`) and graceful shutdown | Traffic sent to a server that isn't ready; requests dropped during a deploy |
 | 8 | Logs: one JSON line per request to stdout | Logs you can't search, or log files lost with the container |
 | 9 | Protecting the endpoint: API key, rate limit, timeout | Strangers running up the bill or blocking the server |
 | 10 | First cloud deploy (Cloud Run, registry, Secret Manager) | "It only runs on my laptop" |
@@ -45,6 +45,8 @@ uv run --package p06-production-deploy python projects/p06-production-deploy/loa
 cp projects/p06-production-deploy/.env.example projects/p06-production-deploy/.env
 uv run --package p06-production-deploy uvicorn server:app --app-dir projects/p06-production-deploy --reload
 curl http://localhost:8000/
+curl http://localhost:8000/health   # alive?
+curl http://localhost:8000/ready    # can it answer? (503 if Ollama is down)
 curl -X POST http://localhost:8000/chat -H 'Content-Type: application/json' \
      -d '{"question": "Aspirin reduces the risk of colorectal cancer."}'
 # continue the same conversation: send back the thread_id from the last answer
@@ -159,6 +161,22 @@ Trade-off: the public API has **no prompt-injection check** now. A lighter guard
 | Docker: secret from `.env` in the running container | ✅ set, and 0 times in the logs |
 | Docker: `ollama_host` in the startup log | ✅ `http://host.docker.internal:11434/` (compose's `environment:` wins over `.env`) |
 | `POST /chat` (aspirin claim), local and Docker | ✅ `VERDICT: SUPPORT` |
+
+## Part 7: health checks and graceful shutdown
+
+- **`GET /health`** (liveness): always `{"status": "ok"}` if the process answers. If it fails, the platform restarts the container.
+- **`GET /ready`** (readiness): also asks Ollama (`/api/tags`, 2 s timeout). Ollama down → 503, and the platform sends traffic to another copy but doesn't restart this one.
+- **Docker `HEALTHCHECK`**: calls `/health` every 30 s; `docker ps` shows `(healthy)` or `(unhealthy)`.
+- **Graceful shutdown**: on SIGTERM, uvicorn refuses new connections, finishes open requests (up to 50 s), then the lifespan closes MCP and SQLite. Compose waits 60 s before SIGKILL (`stop_grace_period`; Docker's default is 10 s, shorter than one `/chat`). Exec-form `CMD [...]` makes uvicorn PID 1, so it gets the signal.
+
+| Check | Result |
+|---|---|
+| `/health`, `/ready` | ✅ 200, 200 |
+| `OLLAMA_HOST=http://localhost:9` (nothing there) | ✅ `/health` 200, `/ready` 503 `"Ollama: ConnectError"` |
+| SIGTERM 3 s into a `/chat` | ✅ the chat finished (200, 15 s), then "Shutdown: open requests finished…" |
+| New request 1 s after SIGTERM | ✅ connection refused |
+| Docker: `docker ps` | ✅ `Up 25 seconds (healthy)` |
+| Docker: `compose stop` during a `/chat` | ✅ chat 200 after 15 s, container exit code 0 |
 
 ## Results
 

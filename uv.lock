@@ -1833,6 +1833,7 @@ source = { virtual = "projects/p06-production-deploy" }
 dependencies = [
     { name = "datasets" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "langchain" },
     { name = "langchain-chroma" },
     { name = "langchain-community" },
@@ -1857,6 +1858,7 @@ dependencies = [
 requires-dist = [
     { name = "datasets", specifier = ">=3.0" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "langchain", specifier = ">=1.0" },
     { name = "langchain-chroma", specifier = ">=1.1.0" },
     { name = "langchain-community", specifier = ">=0.4.2" },

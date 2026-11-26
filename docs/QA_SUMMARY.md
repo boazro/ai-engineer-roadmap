@@ -470,6 +470,14 @@ Reading it:
 - **It's not encryption.** The value sits in memory as plain text, and any code in the process can read it. It only protects against **accidental** leaks (logs, error messages, debug prints), which is where most secret leaks happen. Printing the result of `get_secret_value()` still leaks it.
 - **In p06:** Langfuse reads its key from `os.environ` directly, not from `settings`, so here `SecretStr` only protects the startup log. Part 9's API key will be read with `get_secret_value()` in one place.
 
+### 11. Part 7: health checks and graceful shutdown (`server.py`, `Dockerfile`, `docker-compose.yml`)
+- **Prevents:** traffic sent to a copy that can't answer, a stuck process nobody restarts, and requests cut off in the middle of every deploy.
+- **Two checks, two actions.** `/health` (liveness) only says "the process answers"; if it fails, the platform restarts the container. `/ready` (readiness) also checks Ollama; if it fails (503), the platform sends traffic elsewhere but doesn't restart. Restarting won't fix a down Ollama, so it doesn't belong in `/health`.
+- **Startup is covered for free:** uvicorn takes requests only after the lifespan startup finished, so the agent is loaded before either check can answer.
+- **Graceful shutdown:** every deploy stops the old container with SIGTERM. uvicorn then stops taking new connections, waits for open requests (`--timeout-graceful-shutdown 50`), runs the lifespan shutdown (closes MCP and SQLite) and exits. The platform's grace period must be longer (`stop_grace_period: 60s`), or SIGKILL cuts in first.
+- **Exec-form `CMD [...]`** makes uvicorn PID 1, so it gets the SIGTERM. The shell form runs it under `/bin/sh`, which doesn't pass the signal on.
+- **Checked:** with Ollama down, `/health` 200 and `/ready` 503. SIGTERM during a 15 s `/chat`: the chat still got 200, new connections were refused, exit code 0. In Docker: `(healthy)` after ~30 s.
+
 ## Terminology
 
 ### Tracing
@@ -622,6 +630,15 @@ Reading it:
 - **Config module**: one file that reads all environment variables once, at startup, and checks them; the rest of the code imports from it (p06 §9).
 - **`__str__` / `__repr__`**: the Python methods that decide how an object looks when printed (`str`) or shown for debugging (`repr`).
 - **Secret manager**: a cloud service that stores secrets and gives them to the app at run time (e.g. Google Secret Manager, used in part 10).
+- **Health check**: an endpoint the platform calls every few seconds to decide what to do with a copy of the app.
+- **Liveness (`/health`)**: "is the process alive?" Fails → the platform **restarts** it. Keep it cheap; don't check other services.
+- **Readiness (`/ready`)**: "can it answer right now?" Fails → the platform **stops sending traffic** to it, without restarting.
+- **503 Service Unavailable**: the HTTP status for "not now, try later".
+- **SIGTERM / SIGKILL**: signals the OS sends to stop a process. SIGTERM = "please stop" (the app can clean up); SIGKILL = "stop now" (no cleanup, can't be caught).
+- **Graceful shutdown**: on SIGTERM, stop taking new requests, finish the open ones, close resources, then exit.
+- **Grace period**: how long the platform waits between SIGTERM and SIGKILL (compose `stop_grace_period`; Docker's default is 10 s).
+- **`HEALTHCHECK`**: a Dockerfile line that makes Docker call a command regularly and show the container as `healthy` / `unhealthy`.
+- **PID 1**: the main process of a container; the one that gets Docker's signals.
 
 ## Learning resources
 

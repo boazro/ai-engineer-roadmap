@@ -5,6 +5,8 @@ Part 2: POST /chat sends a question to the agent and returns its answer.
 Part 3: thread_id gives each conversation its own memory; POST /chat/stream sends the answer
         token by token (Server-Sent Events).
 Part 6: settings come from environment variables (config.py) and are shown at startup.
+Part 7: GET /health (is the process alive?) and GET /ready (can it answer right now?);
+        on SIGTERM, uvicorn finishes open requests before stopping.
 
 Run and try: see "Run" in README.md.
 """
@@ -13,9 +15,10 @@ import json
 import uuid
 from contextlib import asynccontextmanager
 
+import httpx
 from config import settings
 from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from mcp import Client
 from mcp_tools import load_tools
@@ -39,7 +42,12 @@ async def lifespan(app: FastAPI):
     ):
         tools = await load_tools(client)
         app.state.agent = build_agent(tools, checkpointer, with_reports=False)
+        print("Startup complete: ready for requests", flush=True)
         yield
+        # Part 7: we get here only after uvicorn got SIGTERM (or Ctrl+C), stopped taking new
+        # connections and let the open requests finish. Leaving the `async with` closes the
+        # MCP server and the SQLite file cleanly, so no conversation is half-written.
+        print("Shutdown: open requests finished, closing MCP and checkpointer", flush=True)
 
 
 app = FastAPI(title="RAG agent API", lifespan=lifespan)
@@ -64,6 +72,35 @@ class ChatResponse(BaseModel):
 @app.get("/")
 def hello() -> dict[str, str]:
     return {"message": "hello world"}
+
+
+# --- Part 7: health checks ------------------------------------------------------------------------
+# The platform (Docker, Cloud Run, Kubernetes) calls these every few seconds. Two questions:
+# - /health, "liveness": is the process alive and answering? If not, restart it. Keep it
+#   cheap and never check other services here: if Ollama is down, a restart won't fix it.
+# - /ready, "readiness": can it answer a real question right now? If not, send traffic to
+#   another copy for now, but don't restart. Here: Ollama must be reachable.
+# uvicorn takes requests only after the lifespan startup above finished, so if either answers,
+# the agent is already loaded.
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/ready")
+async def ready():
+    try:
+        # Ollama's "list models" endpoint: fast, and fails if Ollama is down. Short timeout: a
+        # health check that hangs is as bad as one that fails.
+        async with httpx.AsyncClient(timeout=2) as client:
+            response = await client.get(f"{settings.ollama_host}api/tags")
+            response.raise_for_status()
+    except httpx.HTTPError as error:
+        # 503 = "Service Unavailable": the standard "not now, try later" status.
+        return JSONResponse(
+            {"status": "not ready", "reason": f"Ollama: {type(error).__name__}"}, status_code=503
+        )
+    return {"status": "ready"}
 
 
 @app.post("/chat")
