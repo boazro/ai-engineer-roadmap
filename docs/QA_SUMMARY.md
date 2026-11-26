@@ -374,6 +374,12 @@ Reading it:
 - FastAPI doesn't listen on a port by itself. **uvicorn** runs it: `uvicorn server:app` means "in file `server.py`, serve the object `app`". `--reload` restarts it when you save the file (development only).
 - `/docs` is free: FastAPI builds an interactive page of all endpoints from the code.
 
+### 2. Part 2: the agent behind `POST /chat`
+- `rag_agent_v6.py` is p04's agent, copied unchanged. The server just imports `build_agent` and `ask`; the web layer and the agent stay separate.
+- **Lifespan:** starting the MCP server and loading the retriever takes ~10 s. Doing it per request would make every answer 10 s slower, so it runs once at startup. The built agent is kept on `app.state.agent`.
+- **Pydantic models** (`ChatRequest`, `ChatResponse`) describe the JSON in and out. FastAPI checks the request against them and rejects a bad body with **422** before our code runs.
+- **Stateless for now:** no checkpointer and no store, so each request starts from zero. That's the same setup the p04 eval uses.
+
 ## Terminology
 
 ### Tracing
@@ -493,6 +499,11 @@ Reading it:
 - **HTTP method**: the kind of request. `GET` reads something, `POST` sends data (we'll use it to send a question).
 - **uvicorn**: an ASGI server, the program that listens on a port and passes requests to the FastAPI app.
 - **ASGI**: the standard way async Python web apps talk to the server that runs them.
+- **Lifespan**: code that runs once when the server starts (before `yield`) and once when it stops (after). Used for slow setup shared by all requests.
+- **Request body**: the JSON sent with a `POST`. Here `{"question": "..."}`.
+- **Pydantic model**: a class that describes the shape of data; FastAPI uses it to check the request and build the response.
+- **Status code**: the number on every HTTP response. **200** OK, **404** no such URL, **422** the body doesn't match the expected shape, **500** our code crashed.
+- **Stateless**: the server keeps nothing between requests; every request starts from zero.
 
 ## Learning resources
 
