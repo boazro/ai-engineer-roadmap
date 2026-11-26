@@ -3,6 +3,7 @@
 What changed from rag_agent_v4.py:
 - build_agent(with_reports=False) leaves out send_report. The API uses it: an HTTP caller has
   no way to approve a report yet, so the run would pause forever.
+- MCP_SERVER passes our environment variables to the MCP server process (needed in Docker).
 server.py imports build_agent, ask and run_config from here; the chat CLI still works on its own.
 
 What p04 added on top of rag_agent_v3.py:
@@ -20,7 +21,7 @@ What p04 added on top of rag_agent_v3.py:
 
 Kept from v3: tools from the MCP server, create_agent, the model-call limit, Langfuse tracing.
 
-    uv run --package p06-production-deploy python projects/p06-production-deploy/rag_agent_v4.py
+    uv run --package p06-production-deploy python projects/p06-production-deploy/rag_agent_v6.py
 """
 
 import asyncio
@@ -62,9 +63,13 @@ MODEL_NAME = os.getenv("OLLAMA_MODEL", "llama3.2")  # must support tool calling
 
 # The same thing as the "course-rag" entry in claude_desktop_config.json: how to start the server.
 # sys.executable = this venv's python, so the server runs with the same packages.
+# env: by default the MCP library gives the server process only a few safe variables (PATH,
+# HOME, ...). Pass ours on, so settings like OLLAMA_HOST reach it too (p06: in Docker, Ollama
+# isn't on localhost).
 MCP_SERVER = StdioServerParameters(
     command=sys.executable,
     args=[os.path.join(HERE, "mcp_server.py")],
+    env=dict(os.environ),
 )
 
 # Short-term memory lives in this file (git-ignored). One row per saved step, per thread_id.

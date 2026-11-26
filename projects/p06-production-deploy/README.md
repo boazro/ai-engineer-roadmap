@@ -13,6 +13,7 @@
 | 1 ✅ | Hello-world FastAPI server (`server.py`) | Debugging the agent and the web layer at the same time |
 | 2 ✅ | `POST /chat`: the p04 agent behind the server | (the feature itself) |
 | 3 ✅ | `thread_id` memory + `POST /chat/stream` (SSE) | Forgetting the conversation; a blank screen for 15 s |
+| 4 ✅ | `Dockerfile` (multi-stage, uv, non-root) + `docker-compose.yml` | "Works on my machine"; running as root |
 
 ## Start
 
@@ -41,6 +42,15 @@ curl -N -X POST http://localhost:8000/chat/stream -H 'Content-Type: application/
 ```
 
 Open http://localhost:8000/docs to see and try every endpoint in the browser.
+
+### In Docker
+
+```bash
+# from the repo root; needs chroma_db (load_scifact.py above) and Ollama running on the Mac
+docker compose -f projects/p06-production-deploy/docker-compose.yml up --build
+# port 8000 taken? API_PORT=8010 docker compose ... up --build
+docker compose -f projects/p06-production-deploy/docker-compose.yml down
+```
 
 ## Part 1: hello world
 
@@ -76,6 +86,26 @@ The lifespan now opens p04's SQLite checkpointer (`checkpoints.sqlite`, git-igno
 | `POST /chat/stream` | ✅ `data: {"thread_id": …}`, `data: {"token": "VER"}`, `{"token": "D"}`, … |
 
 llama3.2 also listed "…in women" as a second claim: that was one of its own search queries, not something the user asked.
+
+## Part 4: Docker
+
+- `Dockerfile`, two stages. **Build:** `uv sync --frozen --no-dev` installs exactly `uv.lock` into `.venv`. **Run:** a fresh `python:3.12-slim` with only `.venv` and our `.py` files, running as user `app`, not root.
+- `Dockerfile.dockerignore`: an allow-list. Only `pyproject.toml`, `uv.lock` and p06's code go into the build, never `.env`, `.venv` or `chroma_db`.
+- `docker-compose.yml`: builds and runs the image with one command. Ollama stays on the Mac (`OLLAMA_HOST=http://host.docker.internal:11434`). `chroma_db` and the corpus are lent from the Mac as volumes; managed storage replaces them later.
+
+Two bugs found only in the container:
+
+| Bug | Why | Fix |
+|---|---|---|
+| Reranker download: `PermissionError` | Docker created the model-cache volume as root; the app runs as `app` | `mkdir` the folder in the image as `app`, so the volume takes its owner |
+| `search_papers`: "Failed to connect to Ollama" | The MCP library starts the server process with only a few safe env variables, so `OLLAMA_HOST` was lost and it looked at `localhost` (the container) | `env=dict(os.environ)` in `MCP_SERVER` |
+
+| Check | Result |
+|---|---|
+| `whoami` in the container | ✅ `app` |
+| `POST /chat` (aspirin claim) | ✅ `VERDICT: SUPPORT` with citations, ~21 s |
+| `POST /chat/stream` | ✅ tokens arrive one by one |
+| Image size | ❌ **10.2 GB**: `nvidia` 3.3 GB + `triton` 0.9 GB are GPU libraries torch pulls on Linux. There's no GPU in the container, so they're dead weight. Open item. |
 
 ## Results
 

@@ -1,0 +1,24 @@
+# Local development: run the API in its container, like production, with one command.
+#   docker compose -f projects/p06-production-deploy/docker-compose.yml up --build
+
+services:
+  api:
+    build:
+      context: ../..  # the repo root: the Dockerfile needs uv.lock from there
+      dockerfile: projects/p06-production-deploy/Dockerfile
+    ports:
+      # your computer's port -> the container's port 8000. API_PORT=8010 if 8000 is taken.
+      - "${API_PORT:-8000}:8000"
+    environment:
+      # Ollama runs on your Mac, not in the container. host.docker.internal = "the Mac".
+      OLLAMA_HOST: http://host.docker.internal:11434
+    volumes:
+      # The data isn't in the image (it's large and git-ignored). For now we lend it from the
+      # Mac; in production it moves to a managed vector DB.
+      - ./chroma_db:/app/projects/p06-production-deploy/chroma_db
+      - ../../data/local/scifact:/app/data/local/scifact:ro
+      # The reranker model is downloaded on first start; keep it so restarts don't download again.
+      - hf_cache:/home/app/.cache/huggingface
+
+volumes:
+  hf_cache:

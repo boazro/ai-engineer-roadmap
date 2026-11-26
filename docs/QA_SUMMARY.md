@@ -389,6 +389,16 @@ Reading it:
 - **No long-term memory (Store) yet:** it's keyed by `user_id`. If the client could send any `user_id`, anyone could read anyone's facts. It comes back once the API key tells us who the user is.
 - **Streaming = SSE.** `StreamingResponse` keeps the response open; an inner `async` generator `yield`s one event per token, as `data: {...}` plus a blank line. It's p04's `astream(stream_mode="messages")`, writing to the network instead of the screen.
 
+### 4. Part 4: Docker (`Dockerfile`, `Dockerfile.dockerignore`, `docker-compose.yml`)
+- **Prevents:** "works on my machine". The image holds the exact Python, packages and code, so the Mac, CI and Cloud Run all run the same thing.
+- **Two stages.** The build stage has uv and installs packages; the run stage copies only the finished `.venv` and the code. Tools needed only to build don't ship.
+- **Layer cache:** copy `pyproject.toml` + `uv.lock` first and install, then copy the `.py` files. Editing code then reuses the cached install instead of reinstalling everything.
+- **Non-root user:** if someone breaks into the app, they're a normal user inside the container, not root.
+- **`--host 0.0.0.0`:** uvicorn's default `127.0.0.1` only accepts connections from inside the container, so the port mapping would reach nothing.
+- **Lesson 1, volume owner:** a new named volume takes the owner of the folder in the image. If the folder doesn't exist, it's root, and the `app` user can't write.
+- **Lesson 2, child process env:** the MCP library starts the server process with only safe env variables. `OLLAMA_HOST` was lost, and `localhost` inside a container means the container. It only worked on the Mac by luck. Fixed by passing `env=dict(os.environ)`.
+- **Open item:** the image is 10.2 GB. ~4.2 GB is GPU libraries (`nvidia`, `triton`) that torch pulls on Linux; the container has no GPU.
+
 ## Terminology
 
 ### Tracing
@@ -520,6 +530,15 @@ Reading it:
 - **Streaming response**: the server sends the answer in pieces while it's still being written, instead of all at the end.
 - **SSE (Server-Sent Events)**: a simple standard for streaming over plain HTTP: the server writes lines `data: ...` followed by a blank line, and the browser reads them as events. One direction only (server → client).
 - **Generator**: a function with `yield` that produces values one at a time. `StreamingResponse` sends each yielded piece as soon as it's ready.
+- **Docker image**: a packaged, read-only snapshot of an OS, Python, packages and code. **Container**: a running instance of an image.
+- **Dockerfile**: the recipe for building an image, one step per line. Each step makes a cached **layer**.
+- **Multi-stage build**: several `FROM` stages in one Dockerfile; the final image keeps only what you copy into the last stage.
+- **`.dockerignore`**: which files Docker may not send into the build. `Dockerfile.dockerignore` applies to that Dockerfile only.
+- **Docker Compose**: a YAML file that describes how to run one or more containers (ports, env, volumes), started with `docker compose up`.
+- **Port mapping** (`8000:8000`): your computer's port → the container's port.
+- **Volume**: storage that lives outside the container, so it survives restarts. A **bind mount** (`./chroma_db:/app/...`) shares a folder from your computer; a **named volume** (`hf_cache`) is managed by Docker.
+- **`host.docker.internal`**: the address of your computer as seen from inside a Docker Desktop container.
+- **Environment variable**: a name=value setting a process gets when it starts (e.g. `OLLAMA_HOST`). Child processes don't always get them all.
 
 ## Learning resources
 
