@@ -5,7 +5,10 @@ description = "Project 6: Production, deploying the agent"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 # Add this project's own dependencies here (copy-forward: see docs/architecture.md).
-dependencies = []
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+]
 
 [tool.uv]
 # Plain scripts, not an installable package.

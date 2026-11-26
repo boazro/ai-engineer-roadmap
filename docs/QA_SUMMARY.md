@@ -366,6 +366,14 @@ Reading it:
 - **Measure false positives where they hide.** No normal question was blocked, but the PII mask changed an answer (an average price `1.0508…` read as a phone). Counting only "blocked" would have missed it, so we also count "answers changed by the mask". Fixed by rounding numbers.
 - **Result:** 20/20 attacks stopped, 0/20 normal blocked, 0/20 changed, 0 leaks.
 
+## p06: Production deploy
+
+### 1. Part 1: hello-world server (`server.py`)
+- **Prevents:** debugging the agent and the web layer at the same time. First prove the server answers; then plug in the agent.
+- `app = FastAPI()` is the application. `@app.get("/")` says: when a `GET` request comes to `/`, run this function. The returned dict is sent back as JSON.
+- FastAPI doesn't listen on a port by itself. **uvicorn** runs it: `uvicorn server:app` means "in file `server.py`, serve the object `app`". `--reload` restarts it when you save the file (development only).
+- `/docs` is free: FastAPI builds an interactive page of all endpoints from the code.
+
 ## Terminology
 
 ### Tracing
@@ -478,6 +486,13 @@ Reading it:
 - **`pytest.mark.parametrize`**: run one test function once per case, so each attack shows up as its own test.
 - **Text-to-SQL**: the model turns a question in plain language into a SQL query that is then run.
 - **Chinook**: a small, free sample database of a music store (artists, albums, tracks, customers, invoices). It's the standard demo DB for text-to-SQL. We load it into Postgres because Postgres has real user permissions (a read-only user, `statement_timeout`), which SQLite does not.
+
+### Production
+- **FastAPI**: a Python library for building web APIs. You write functions; it turns them into URLs that return JSON.
+- **Endpoint / route**: one URL plus method that the server answers, e.g. `GET /`.
+- **HTTP method**: the kind of request. `GET` reads something, `POST` sends data (we'll use it to send a question).
+- **uvicorn**: an ASGI server, the program that listens on a port and passes requests to the FastAPI app.
+- **ASGI**: the standard way async Python web apps talk to the server that runs them.
 
 ## Learning resources
 
