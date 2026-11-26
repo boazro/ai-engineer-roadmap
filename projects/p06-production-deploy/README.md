@@ -12,6 +12,7 @@
 |---|---|---|
 | 1 ✅ | Hello-world FastAPI server (`server.py`) | Debugging the agent and the web layer at the same time |
 | 2 ✅ | `POST /chat`: the p04 agent behind the server | (the feature itself) |
+| 3 ✅ | `thread_id` memory + `POST /chat/stream` (SSE) | Forgetting the conversation; a blank screen for 15 s |
 
 ## Start
 
@@ -31,6 +32,12 @@ uv run --package p06-production-deploy uvicorn server:app --app-dir projects/p06
 curl http://localhost:8000/
 curl -X POST http://localhost:8000/chat -H 'Content-Type: application/json' \
      -d '{"question": "Aspirin reduces the risk of colorectal cancer."}'
+# continue the same conversation: send back the thread_id from the last answer
+curl -X POST http://localhost:8000/chat -H 'Content-Type: application/json' \
+     -d '{"question": "Which claims have I asked about?", "thread_id": "<thread_id>"}'
+# streaming (-N = print each event as it arrives)
+curl -N -X POST http://localhost:8000/chat/stream -H 'Content-Type: application/json' \
+     -d '{"question": "Vitamin D prevents fractures."}'
 ```
 
 Open http://localhost:8000/docs to see and try every endpoint in the browser.
@@ -55,6 +62,20 @@ The agent is **stateless** for now (no checkpointer, no store), so it has no mem
 | Startup | ~10 s (MCP server, BM25 index, reranker), once |
 | `POST /chat` "Aspirin reduces the risk of colorectal cancer." | ✅ `VERDICT: SUPPORT` with `[doc:…]` citations, ~16 s |
 | `POST /chat` with `{"text": "hi"}` | ✅ 422, "question: Field required"; our code never ran |
+
+## Part 3: memory per conversation, and streaming
+
+The lifespan now opens p04's SQLite checkpointer (`checkpoints.sqlite`, git-ignored), so each `thread_id` keeps its conversation. A request without `thread_id` gets a new one, returned in the answer. `build_agent(..., with_reports=False)` leaves out `send_report`: the API can't approve it yet. Long-term memory (the Store, keyed by `user_id`) waits for the API key, so a caller can't read another user's facts.
+
+`POST /chat/stream` sends Server-Sent Events: first `{"thread_id": ...}`, then `{"token": ...}` per token, then `[DONE]`.
+
+| Request | Result |
+|---|---|
+| Claim, then "Which claims have I asked about?" in the **same** thread | ✅ lists the aspirin claim (12 messages saved in the thread) |
+| Same question in a **new** thread | ✅ knows nothing |
+| `POST /chat/stream` | ✅ `data: {"thread_id": …}`, `data: {"token": "VER"}`, `{"token": "D"}`, … |
+
+llama3.2 also listed "…in women" as a second claim: that was one of its own search queries, not something the user asked.
 
 ## Results
 

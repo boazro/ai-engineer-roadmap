@@ -377,8 +377,17 @@ Reading it:
 ### 2. Part 2: the agent behind `POST /chat`
 - `rag_agent_v6.py` is p04's agent, copied unchanged. The server just imports `build_agent` and `ask`; the web layer and the agent stay separate.
 - **Lifespan:** starting the MCP server and loading the retriever takes ~10 s. Doing it per request would make every answer 10 s slower, so it runs once at startup. The built agent is kept on `app.state.agent`.
+- **`@asynccontextmanager`** turns one function into a setup/cleanup pair: before `yield` = setup (start the MCP server, build the agent), the pause at `yield` = the server handles requests, after `yield` = cleanup (leaving `async with` closes the MCP server). Cleanup runs even if the server crashes. Without the decorator you'd write a class with enter/exit methods. It's the async version because setup uses `await`. Same pattern as `async with AsyncSqliteSaver...` in p04.
 - **Pydantic models** (`ChatRequest`, `ChatResponse`) describe the JSON in and out. FastAPI checks the request against them and rejects a bad body with **422** before our code runs.
 - **Stateless for now:** no checkpointer and no store, so each request starts from zero. That's the same setup the p04 eval uses.
+
+### 3. Part 3: `thread_id` memory and streaming (`POST /chat/stream`)
+- **Prevents:** forgetting the conversation between requests, and a user staring at a blank screen for 15 s.
+- **Memory = p04's checkpointer.** The lifespan opens `AsyncSqliteSaver` and passes it to `build_agent`. Each request carries a `thread_id`; the agent loads that thread's saved messages first.
+- **Who makes the `thread_id`?** If the request has none, the server makes a new one (`uuid4`) and returns it. The client sends it back with the next question to continue.
+- **No `send_report` in the API** (`with_reports=False`): with a checkpointer, p04 adds it behind an approval pause, but an HTTP caller has no way to approve yet, so the run would wait forever.
+- **No long-term memory (Store) yet:** it's keyed by `user_id`. If the client could send any `user_id`, anyone could read anyone's facts. It comes back once the API key tells us who the user is.
+- **Streaming = SSE.** `StreamingResponse` keeps the response open; an inner `async` generator `yield`s one event per token, as `data: {...}` plus a blank line. It's p04's `astream(stream_mode="messages")`, writing to the network instead of the screen.
 
 ## Terminology
 
@@ -500,10 +509,17 @@ Reading it:
 - **uvicorn**: an ASGI server, the program that listens on a port and passes requests to the FastAPI app.
 - **ASGI**: the standard way async Python web apps talk to the server that runs them.
 - **Lifespan**: code that runs once when the server starts (before `yield`) and once when it stops (after). Used for slow setup shared by all requests.
+- **Context manager**: an object used with `with` / `async with` that runs setup on entry and cleanup on exit, even on errors (e.g. `with open(...)`).
+- **`@asynccontextmanager`**: builds an async context manager from one function: before `yield` = setup, after `yield` = cleanup.
 - **Request body**: the JSON sent with a `POST`. Here `{"question": "..."}`.
 - **Pydantic model**: a class that describes the shape of data; FastAPI uses it to check the request and build the response.
 - **Status code**: the number on every HTTP response. **200** OK, **404** no such URL, **422** the body doesn't match the expected shape, **500** our code crashed.
 - **Stateless**: the server keeps nothing between requests; every request starts from zero.
+- **`thread_id`**: the id of one conversation. Same id = continue it; new id = start fresh.
+- **UUID**: a random 128-bit id like `78e04d63-be4d-...`. Practically never repeats, so no need to check for duplicates.
+- **Streaming response**: the server sends the answer in pieces while it's still being written, instead of all at the end.
+- **SSE (Server-Sent Events)**: a simple standard for streaming over plain HTTP: the server writes lines `data: ...` followed by a blank line, and the browser reads them as events. One direction only (server → client).
+- **Generator**: a function with `yield` that produces values one at a time. `StreamingResponse` sends each yielded piece as soon as it's ready.
 
 ## Learning resources
 

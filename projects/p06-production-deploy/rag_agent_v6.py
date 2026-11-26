@@ -1,7 +1,9 @@
 """p06 agent: p04's agent (rag_agent_v4.py), served over HTTP by server.py.
 
-What changed from rag_agent_v4.py: nothing yet. server.py imports build_agent and ask from here;
-the chat CLI below still works on its own.
+What changed from rag_agent_v4.py:
+- build_agent(with_reports=False) leaves out send_report. The API uses it: an HTTP caller has
+  no way to approve a report yet, so the run would pause forever.
+server.py imports build_agent, ask and run_config from here; the chat CLI still works on its own.
 
 What p04 added on top of rag_agent_v3.py:
 - Part 1, short-term memory: a SQLite checkpointer saves the conversation state after every
@@ -185,18 +187,20 @@ def build_agent(
     tools: list[BaseTool],
     checkpointer: BaseCheckpointSaver | None = None,
     store: BaseStore | None = None,
+    with_reports: bool = True,
 ):
     # The agent doesn't know these tools come from MCP: to it they are ordinary LangChain tools.
     # No checkpointer = stateless (what eval_mcp.py wants: every claim starts from zero).
     # No store = no remember_fact tool and no memory in the prompt.
     # No checkpointer = no send_report: a pause must be saved somewhere to be resumed.
+    # with_reports=False (p06 API) = no send_report: the API has no way to approve it yet.
     middleware: list[AgentMiddleware[Any, Any]] = [
         prompt_with_memories,
         ModelCallLimitMiddleware(run_limit=10, exit_behavior="end"),
     ]
     if store is not None:
         tools = [*tools, remember_fact]
-    if checkpointer is not None:
+    if checkpointer is not None and with_reports:
         tools = [*tools, send_report]
         middleware.append(hitl)
     return create_agent(
