@@ -18,7 +18,7 @@
 | 5 ↩️ | p05's guarded `query_db` + injection check: added, then **reverted** | A 3.37 GB image for a demo; see "Part 5 (reverted)" |
 | 6 ✅ | Config and secrets: `config.py` (env variables, checked at startup), `.env.example` | One image per environment; secrets in the image or git; late failures from a bad setting |
 | 7 ✅ | Health checks (`/health`, `/ready`, Docker `HEALTHCHECK`) and graceful shutdown | Traffic sent to a server that isn't ready; requests dropped during a deploy |
-| 8 ✅ | Logs: one JSON line per request to stdout (`json_logs.py`), with a request ID | Logs you can't search, or log files lost with the container |
+| 8 ✅ | Logs: one JSON line per request to stdout (structlog, `json_logs.py`), with a request ID | Logs you can't search, or log files lost with the container |
 | 9 | Protecting the endpoint: API key, rate limit, timeout | Strangers running up the bill or blocking the server |
 | 10 | First cloud deploy (Cloud Run, registry, Secret Manager) | "It only runs on my laptop" |
 | 11 | CI/CD: GitHub Actions, evals as the gate | Manual deploys; a worse version reaching users |
@@ -180,28 +180,31 @@ Trade-off: the public API has **no prompt-injection check** now. A lighter guard
 
 ## Part 8: JSON logs
 
-- **`json_logs.py`**: every log line is one JSON object on stdout: `time`, `severity`, `logger`, `message`, plus our own fields. `severity` and `message` are the names Google Cloud Logging reads (part 10). uvicorn's own lines go through it too.
+- **`json_logs.py`** ([structlog](https://www.structlog.org/)): our log lines are JSON objects on stdout: `time`, `severity`, `message`, plus our own fields (`logger.info("request", status=200)`). `severity` and `message` are the names Google Cloud Logging reads (part 10).
 - **One line per request** (a middleware in `server.py`): `request_id`, `method`, `path`, `status`, `duration_ms`. The question itself is never logged (it can hold personal data).
-- **Request ID**: also sent back in the `X-Request-ID` header, and in the body of a 500. If the caller (e.g. a load balancer) sends one, it's kept.
-- **A crash** is logged once, with the traceback in an `error` field; the caller gets only `{"error": "internal error", "request_id": ...}`.
+- **Request ID**: bound once per request with `bind_contextvars`, so every line logged during that request gets it (e.g. `"chat answered"` with its `thread_id`). Also sent back in the `X-Request-ID` header, and in the body of a 500. If the caller (e.g. a load balancer) sends one, it's kept.
+- **A crash** is logged once, with the traceback in an `exception` field; the caller gets only `{"error": "internal error", "request_id": ...}`.
+- **Kept minimal:** uvicorn's own lines (startup, and its access line `"POST /chat HTTP/1.1" 200 OK`) stay plain text. Making them JSON too needs a bridge from Python's `logging` to structlog.
 - **`LOG_LEVEL`** (new setting, default `INFO`). Health checks are logged at `DEBUG`, so they don't flood the logs.
 
 ```bash
 # read the logs as a table of requests (needs jq)
 docker compose -f projects/p06-production-deploy/docker-compose.yml logs api --no-log-prefix \
-  | jq -r 'select(.message=="request") | [.request_id, .path, .status, .duration_ms] | @tsv'
+  | jq -Rr 'fromjson? | select(.message=="request") | [.request_id, .path, .status, .duration_ms] | @tsv'
 ```
+
+(`-R` + `fromjson?`: skip the lines that aren't JSON, such as uvicorn's.)
 
 | Check | Result |
 |---|---|
-| stdout, local and Docker | ✅ every line is JSON (0 others) |
-| `POST /chat` | ✅ `{"request_id": "3c6beb5d997a", "path": "/chat", "status": 200, "duration_ms": 14837, ...}` |
+| `POST /chat` | ✅ `{"method": "POST", "status": 200, "duration_ms": 7839, "request_id": "a330b9395720", "path": "/chat", ...}` |
+| `"chat answered"` line | ✅ has the same `request_id`, without passing it in |
 | `X-Request-ID: from-load-balancer-42` sent | ✅ same id in the response header and the log |
-| `/health` at `INFO` / at `DEBUG` | ✅ not logged / logged (Docker's 5 health checks: 0 lines) |
+| Our `/health` line at `INFO` / at `DEBUG` | ✅ not logged / logged (uvicorn's text access line still shows it) |
 | `/chat` with Ollama down | ✅ 500 `{"error": "internal error", "request_id": ...}`; one `ERROR` line with the traceback |
 | `LOG_LEVEL=LOUD` | ✅ won't start: "Input should be 'DEBUG', 'INFO', 'WARNING' or 'ERROR'" |
 
-Still plain text, on **stderr**: a few startup lines printed by libraries (torch, Hugging Face, Langfuse) and by the MCP server process. They aren't request logs; Cloud Logging still collects them, as unstructured text.
+Also plain text: a few startup lines printed by libraries (torch, Hugging Face, Langfuse) and by the MCP server process. They aren't request logs; Cloud Logging still collects them, as unstructured text.
 
 ## Results
 

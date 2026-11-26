@@ -482,10 +482,12 @@ Reading it:
 - **Prevents:** logs you can only search with regexes, log files lost when the container is replaced, and "it failed for me" reports you can't match to a log line.
 - **JSON, one object per line:** the log platform indexes the fields, so "status = 500" or "duration_ms > 20000" is a filter, not a regex. One error with its traceback stays one line.
 - **stdout, not files:** a container's files disappear with it; the platform collects stdout (12-factor rule 11). On Cloud Run, the fields `severity` and `message` become the level and summary in Cloud Logging.
+- **structlog:** you log an event plus fields (`logger.info("request", status=200)`); a chain of **processors** adds the time and level, renames keys, and renders JSON. Minimal setup: only our own lines; uvicorn's stay text (making them JSON needs a bridge from Python's `logging`).
 - **Middleware:** one place that sees every request. It logs `request_id`, `method`, `path`, `status`, `duration_ms`, and sends the id back in `X-Request-ID`.
+- **`bind_contextvars`:** the middleware binds `request_id` once; every line logged later in that request gets it, without passing it around. Each request has its own context, so parallel requests don't mix ids.
 - **What not to log:** the question (personal data) and secrets. Health checks only at `DEBUG`: every few seconds, all identical, no value.
-- **Errors:** logged once with the full traceback; the caller gets only the `request_id`. A traceback can reveal code, file paths and hosts.
-- **Checked:** stdout is 100% JSON, locally and in Docker; a load balancer's request ID is kept; Ollama down → one `ERROR` line, safe 500 body.
+- **Errors:** logged once with the full traceback (`exception` field); the caller gets only the `request_id`. A traceback can reveal code, file paths and hosts.
+- **Checked:** a load balancer's request ID is kept; `"chat answered"` gets the request ID by itself; Ollama down → one `ERROR` line, safe 500 body.
 
 ## Terminology
 
@@ -652,6 +654,9 @@ Reading it:
 - **stdout / stderr**: a process's two output streams: normal output and errors/warnings. Containers send both to the platform's log collector.
 - **Log level / severity**: how important a line is: `DEBUG` < `INFO` < `WARNING` < `ERROR`. `LOG_LEVEL` hides everything below it.
 - **Middleware**: code that runs around every request, before and after the endpoint.
+- **structlog**: a Python logging library: log events with key=value fields, rendered (here) as JSON.
+- **Processor (structlog)**: a small function in a chain; each gets the log event as a dict and returns it changed. The last one renders the line.
+- **contextvars**: Python's per-request (per-task) variables. structlog's `bind_contextvars` uses them to add fields like `request_id` to every line in a request.
 - **Request ID (correlation ID)**: a unique id per request, in its log lines and its response, so one request can be traced across logs and services. Header: `X-Request-ID`.
 - **Traceback**: the list of function calls that led to an error. Useful in logs, unsafe in a response to users.
 

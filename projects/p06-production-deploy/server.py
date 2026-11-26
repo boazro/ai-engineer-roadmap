@@ -7,7 +7,8 @@ Part 3: thread_id gives each conversation its own memory; POST /chat/stream send
 Part 6: settings come from environment variables (config.py) and are shown at startup.
 Part 7: GET /health (is the process alive?) and GET /ready (can it answer right now?);
         on SIGTERM, uvicorn finishes open requests before stopping.
-Part 8: logs are JSON lines on stdout (json_logs.py); one line per request, with a request ID.
+Part 8: logs are JSON lines on stdout (structlog, json_logs.py); one line per request, and
+        every line logged during a request carries its request ID.
 
 Run and try: see "Run" in README.md.
 """
@@ -19,6 +20,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 import httpx
+import structlog
 from config import settings
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -29,9 +31,10 @@ from mcp_tools import load_tools
 from pydantic import BaseModel, Field
 from rag_agent_v6 import MCP_SERVER, ask, build_agent, run_config
 
-# Part 8: set up logging first, so everything after this logs as JSON.
+# Part 8: set up logging first, so our log lines after this are JSON.
 setup_logging(settings.log_level)
-logger = logging.getLogger("api")
+# structlog logger: logger.info("event", key=value, ...); each key becomes a JSON field.
+logger = structlog.get_logger()
 
 
 # --- Startup and shutdown ---------------------------------------------------------------------
@@ -43,7 +46,7 @@ logger = logging.getLogger("api")
 # so this is safe to send to logs. A wrong value is the first thing to check when a deploy fails.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("settings", extra={"fields": {"settings": settings.model_dump(mode="json")}})
+    logger.info("settings", settings=settings.model_dump(mode="json"))
     async with (
         Client(MCP_SERVER) as client,
         AsyncSqliteSaver.from_conn_string(settings.checkpoint_db) as checkpointer,
@@ -64,9 +67,12 @@ app = FastAPI(title="RAG agent API", lifespan=lifespan)
 # --- Part 8: one log line per request -----------------------------------------------------------
 # A middleware wraps every request: code before call_next runs before the endpoint, code after
 # it runs once the endpoint returned.
-# - request_id: a short id per request. It's in the log line and sent back in the X-Request-ID
-#   header, so a user's error report ("request 3f2a...") leads straight to its log line. If a
-#   load balancer in front already set one, we keep it, so one id follows the request end to end.
+# - request_id: a short id per request, sent back in the X-Request-ID header, so a user's error
+#   report ("request 3f2a...") leads straight to its log lines. If a load balancer in front
+#   already set one, we keep it, so one id follows the request end to end.
+# - bind_contextvars: from here until the request ends, every structlog line we log gets
+#   request_id and path, without passing them around. contextvars are per request, so
+#   two requests at the same time don't mix up their ids.
 # - duration_ms: how long the request took. For /chat/stream this is until the first byte;
 #   the stream itself goes on after.
 # - We don't log the question: it can hold personal data, and logs are kept and read widely.
@@ -74,28 +80,33 @@ app = FastAPI(title="RAG agent API", lifespan=lifespan)
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID", uuid.uuid4().hex[:12])[:64]
-    fields = {"request_id": request_id, "method": request.method, "path": request.url.path}
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(request_id=request_id, path=request.url.path)
     start = time.perf_counter()
     try:
         response = await call_next(request)
     except Exception:
-        # The endpoint crashed: log the full error once, here, with its request_id. The caller
-        # gets only the request_id, never the traceback (it can reveal code, paths, hosts).
-        fields |= {"status": 500, "duration_ms": round((time.perf_counter() - start) * 1000)}
-        logger.exception("request failed", extra={"fields": fields})
+        # The endpoint crashed: log the full error once, here (request_id is added for us).
+        # The caller gets only the request_id, never the traceback (it can reveal code, paths).
+        logger.exception("request failed", method=request.method, status=500, duration_ms=ms(start))
         response = JSONResponse(
             {"error": "internal error", "request_id": request_id}, status_code=500
         )
-        response.headers["X-Request-ID"] = request_id
-        return response
-    fields |= {
-        "status": response.status_code,
-        "duration_ms": round((time.perf_counter() - start) * 1000),
-    }
-    level = logging.DEBUG if request.url.path in ("/health", "/ready") else logging.INFO
-    logger.log(level, "request", extra={"fields": fields})
+    else:
+        level = logging.DEBUG if request.url.path in ("/health", "/ready") else logging.INFO
+        logger.log(
+            level,
+            "request",
+            method=request.method,
+            status=response.status_code,
+            duration_ms=ms(start),
+        )
     response.headers["X-Request-ID"] = request_id
     return response
+
+
+def ms(start: float) -> int:
+    return round((time.perf_counter() - start) * 1000)
 
 
 # --- Request and response shapes --------------------------------------------------------------
@@ -151,6 +162,8 @@ async def ready():
 @app.post("/chat")
 async def chat(request: ChatRequest) -> ChatResponse:
     answer = await ask(app.state.agent, request.question, thread_id=request.thread_id)
+    # request_id is added by bind_contextvars in the middleware. Sizes only, not the text.
+    logger.info("chat answered", thread_id=request.thread_id, answer_chars=len(answer))
     return ChatResponse(answer=answer, thread_id=request.thread_id)
 
 
