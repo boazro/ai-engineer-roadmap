@@ -41,3 +41,6 @@ qdrant_storage/
 checkpoints.sqlite*
 memory.sqlite*
 sent_reports/
+
+# p07: debug output of the last regression-gate run (changes every run)
+projects/*/results/*_last_run.json

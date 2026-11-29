@@ -587,7 +587,18 @@ Reading it:
 - After the fix: accuracy 0.81 → **0.89**, kappa 0.33 → **0.66** (good). Too strict: 2 → 0. Still too kind (3): "cancer", one CONTRADICT that should be NOT_ENOUGH_INFO, one weakly grounded answer.
 - Caveat: we fixed the rubric while looking at these same 27 items, so 0.66 is optimistic (**overfitting** to the calibration set). The honest check is a fresh set (v2) labeled before running the judge.
 
+### Part 7: regression gate
+- `gate.py v1`: runs the **current** agent on every v1 question, grades with judge v2, compares with `baselines/v1.json`. Exit code 1 (CI red) if the pass rate drops more than `TOLERANCE = 0.05` (one item of 27). Lists every item that went pass → fail, by stable id.
+- Refuses a baseline from another dataset sha256, judge model or judge version: only compare like with like.
+- `--update-baseline` saves the run as the new baseline, for a change you accept.
+- Eval runs are tagged `p07-eval`, so `export_traces.py` never takes our own test questions as production traffic (checked: 191 root traces, still 30 kept).
+- First runs: baseline 7/27 = 0.259; same code again: 0.259, 0 flips → GATE: PASS. At temperature 0 the noise was zero this time; keep the tolerance anyway, since a model or Ollama update can add noise.
+
 ## Terminology
+- **Regression gate:** an automated check that blocks a change if quality drops below a saved baseline.
+- **Baseline:** the saved score of the last accepted version, the thing new runs are compared with.
+- **Tolerance:** how much drop counts as noise, not a regression. Too tight: the gate fails at random and gets switched off; too loose: real regressions get through.
+- **Exit code:** a program's result number; 0 = success, non-zero = failure. CI reads it.
 - **Overfitting (to the eval):** tuning a judge or model on the same items you measure it on, so the score looks better than it will be on new data. Keep a held-out set.
 - **Judge calibration:** measuring how often an LLM judge agrees with human labels, before trusting its scores.
 - **Cohen's kappa:** agreement beyond chance. 1 perfect, 0 no better than guessing, >0.6 good.
