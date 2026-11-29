@@ -1,0 +1,94 @@
+# Part 10: how to run the app. A Deployment says "keep N copies of this container running";
+# Kubernetes starts them, restarts them when they crash, and replaces them on a new version.
+# __P06_DIR__ and __REPO_DIR__ are replaced by deploy.sh with full paths (see "volumes"
+# below; Kubernetes doesn't accept relative paths or "..").
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: p06-agent
+spec:
+  # One copy only: conversation memory is a SQLite file, and two pods can't share it safely.
+  # More copies needs a shared database first (README, "What's next").
+  replicas: 1
+  # With one copy and one disk, the old pod must stop before the new one starts (the
+  # default starts the new one first, and it would wait forever for the disk).
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: p06-agent
+  template:
+    metadata:
+      labels:
+        app: p06-agent  # the Service finds the pod by this label
+    spec:
+      # Part 7 again: on shutdown Kubernetes sends SIGTERM, waits this long, then SIGKILL.
+      # Default is 30 s; uvicorn needs up to 50 s to finish open requests.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        fsGroup: 1000  # the disk's files belong to the image's "app" user group, so it can write
+      containers:
+        - name: api
+          # Built by deploy.sh. A fixed tag, not "latest": you always know which version runs,
+          # and rolling back means going back to the previous tag (part 12).
+          image: p06-agent:v1
+          imagePullPolicy: IfNotPresent  # the image is local (OrbStack); don't look online
+          ports:
+            - containerPort: 8000
+          # Part 6: settings as environment variables. Plain values here...
+          env:
+            - name: OLLAMA_HOST
+              value: http://host.docker.internal:11434  # Ollama runs on the Mac
+            - name: CHECKPOINT_DB
+              value: /data/checkpoints.sqlite
+            - name: HF_HOME
+              value: /data/huggingface
+          # ...and secrets from the Secret deploy.sh created from .env. The key is never in
+          # a file in git.
+          envFrom:
+            - secretRef:
+                name: p06-secrets
+          # Part 7's endpoints, now used by Kubernetes:
+          # - startupProbe: startup is slow (MCP, reranker download). Until /health answers
+          #   once, the other probes wait. Up to 30 x 5 s = 150 s.
+          # - livenessProbe: /health fails 3 times in a row -> kill and restart the container.
+          # - readinessProbe: /ready fails -> take the pod out of the Service (no traffic),
+          #   but don't restart it (Ollama down isn't fixed by a restart).
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            periodSeconds: 10
+            failureThreshold: 2
+          # requests: what the scheduler reserves for the pod. limits: the most it may use;
+          # above the memory limit the container is killed ("OOMKilled"), so one leaking app
+          # can't take down the whole machine.
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {cpu: "2", memory: 3Gi}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: chroma
+              mountPath: /app/projects/p06-production-deploy/chroma_db
+            - name: scifact
+              mountPath: /app/data/local/scifact
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: p06-data  # storage.yaml
+        # The vector DB and corpus aren't in the image (large, git-ignored), so we lend them
+        # from the Mac like docker-compose does. hostPath = a folder on the node; with OrbStack
+        # the node can see your Mac's folders. Only for a local cluster: in the cloud this
+        # becomes a managed vector DB.
+        - name: chroma
+          hostPath: {path: __P06_DIR__/chroma_db, type: Directory}
+        - name: scifact
+          hostPath: {path: __REPO_DIR__/data/local/scifact, type: Directory}

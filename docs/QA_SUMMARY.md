@@ -500,6 +500,17 @@ Reading it:
 - **Input size:** `max_length=2000` on the question caps the cost of one request (422 before the agent runs).
 - **In real products:** keys per customer (in a database, stored hashed), often handled by an **API gateway** in front, which also does rate limits. One shared key is enough for a demo.
 
+### 14. Part 10: first deploy, to local Kubernetes (`k8s/`)
+- **Why local:** project rule is $0. A cloud machine with enough RAM for Ollama is billed hourly (AWS Fargate ~$100+/month; App Runner closed to new customers in April 2026). OrbStack has a free one-node Kubernetes; the YAML is the same as in a cloud cluster.
+- **Prevents:** a crashed app staying down (Kubernetes restarts it), conversations lost when a pod is replaced (disk via PVC), and hand-run deploys (`deploy.sh`, repeatable, `apply` = create or update).
+- **Deployment:** "keep 1 pod of image `p06-agent:v1` running". Fixed tag, not `latest`, so you know what runs and can roll back.
+- **Probes use part 7's endpoints:** startup (slow start, up to 150 s), liveness `/health` (restart), readiness `/ready` (no traffic). `terminationGracePeriodSeconds: 60` > uvicorn's 50 s.
+- **Resources:** requests (reserved) and limits (max; over the memory limit → OOMKilled).
+- **Service:** fixed name/port in front of the ready pods; `kubectl port-forward` reaches it from the Mac.
+- **Secret:** created from `.env` by `deploy.sh`, given to the pod as env variables. Never in a file in git.
+- **One replica + `Recreate`:** SQLite can't be shared by two pods, and the disk can be mounted by one node only. More replicas need a shared database first.
+- **Gotchas:** `hostPath` must be a full path without `..`; `SIGKILL` sent to PID 1 from inside the container is ignored by Linux (use SIGTERM, or delete the pod).
+
 ## Terminology
 
 ### Tracing
@@ -651,7 +662,7 @@ Reading it:
 - **`SecretStr`**: a pydantic type that hides its value when printed (`**********`); read it on purpose with `.get_secret_value()`. Not encryption, only protection from accidental leaks (p06 §10).
 - **Config module**: one file that reads all environment variables once, at startup, and checks them; the rest of the code imports from it (p06 §9).
 - **`__str__` / `__repr__`**: the Python methods that decide how an object looks when printed (`str`) or shown for debugging (`repr`).
-- **Secret manager**: a cloud service that stores secrets and gives them to the app at run time (e.g. Google Secret Manager, used in part 10).
+- **Secret manager**: a cloud service that stores secrets and gives them to the app at run time (e.g. AWS Secrets Manager, Google Secret Manager). Part 10 uses a Kubernetes Secret instead ($0).
 - **Health check**: an endpoint the platform calls every few seconds to decide what to do with a copy of the app.
 - **Liveness (`/health`)**: "is the process alive?" Fails → the platform **restarts** it. Keep it cheap; don't check other services.
 - **Readiness (`/ready`)**: "can it answer right now?" Fails → the platform **stops sending traffic** to it, without restarting.
@@ -681,6 +692,26 @@ Reading it:
 - **contextvars**: Python's per-request (per-task) variables. structlog's `bind_contextvars` uses them to add fields like `request_id` to every line in a request.
 - **Request ID (correlation ID)**: a unique id per request, in its log lines and its response, so one request can be traced across logs and services. Header: `X-Request-ID`.
 - **Traceback**: the list of function calls that led to an error. Useful in logs, unsafe in a response to users.
+- **Kubernetes (k8s)**: a system that runs containers on one or many machines and keeps them in the state you describe (how many, which image, which settings), restarting and replacing them on its own.
+- **Cluster / node**: a cluster is the whole Kubernetes system; a node is one machine in it (OrbStack: one node, your Mac).
+- **Pod**: the smallest thing Kubernetes runs: one or more containers sharing a network address. Pods are replaceable; each new one gets a new IP.
+- **Deployment**: YAML that says "keep N pods of this image running" and replaces them on a new version.
+- **Replica**: one copy of the pod. **Recreate** strategy: stop the old pod before starting the new one (short downtime); the default **RollingUpdate** starts the new one first.
+- **Service**: a fixed name and port that forwards to the ready pods with a given label.
+- **Label / selector**: key=value tags on objects (`app=p06-agent`) and the queries that find them.
+- **Namespace**: a folder for Kubernetes objects (`p06`); `kubectl delete namespace p06` removes everything in it.
+- **kubectl**: the Kubernetes command-line tool. `apply -f`: create or update from YAML. `get`, `logs`, `describe`, `exec`, `port-forward`.
+- **Manifest**: a YAML file describing Kubernetes objects.
+- **Declarative**: you describe the end state, the system works out the steps (vs imperative: you run each step).
+- **Startup / liveness / readiness probe**: Kubernetes' health checks: wait for a slow start / restart when stuck / stop traffic when not ready.
+- **Requests / limits**: CPU and memory reserved for a container / the most it may use.
+- **OOMKilled**: the container went over its memory limit and was killed ("out of memory").
+- **Kubernetes Secret**: an object holding secret values, given to pods as env variables or files.
+- **PersistentVolumeClaim (PVC)**: a request for a disk that outlives the pod. **hostPath**: a folder on the node mounted into the pod (local clusters only).
+- **Port-forward**: `kubectl port-forward` tunnels a local port to a Service or pod, for testing without a public URL.
+- **CrashLoopBackOff**: a pod that keeps crashing; Kubernetes waits longer before each restart.
+- **EKS / GKE**: managed Kubernetes on AWS / Google Cloud; same YAML, they run the control plane for you.
+- **ECS Fargate / Express Mode**: AWS's simpler container service (not Kubernetes); Express Mode makes the URL, load balancer and scaling from one image. Billed per hour of CPU/RAM.
 
 ## Learning resources
 

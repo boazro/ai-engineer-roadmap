@@ -20,7 +20,7 @@
 | 7 ✅ | Health checks (`/health`, `/ready`, Docker `HEALTHCHECK`) and graceful shutdown | Traffic sent to a server that isn't ready; requests dropped during a deploy |
 | 8 ✅ | Logs: one JSON line per request to stdout (structlog, `json_logs.py`), with a request ID | Logs you can't search, or log files lost with the container |
 | 9 ✅ | Protecting the endpoint: Bearer API key, rate limit (slowapi), timeout, question length (`security.py`) | Strangers running up the bill or blocking the server |
-| 10 | First cloud deploy (Cloud Run, registry, Secret Manager) | "It only runs on my laptop" |
+| 10 ✅ | First deploy to Kubernetes (local, OrbStack, $0): Deployment with probes, Service, Secret, disk (`k8s/`) | A crashed app staying down; lost conversations on restart; deploying by hand |
 | 10b | Calling a remote model safely: retry with exponential backoff + jitter; idempotency (`Idempotency-Key`) | One network blip failing a user's question; all copies retrying at once ("thundering herd"); a client's retry answering, and saving to the thread, twice |
 | 11 | CI/CD: GitHub Actions, evals as the gate | Manual deploys; a worse version reaching users |
 | 12 | Rollouts and rollback (staging, traffic split) | A bad deploy that's hard to undo |
@@ -231,6 +231,50 @@ A public URL can be called by anyone, and every question costs model time (or mo
 | `REQUEST_TIMEOUT_S=1` | ✅ `/chat` 504 `no answer within 1 s`; stream: `{"error": "timeout"}`, `[DONE]` |
 | `API_KEY` unset / empty / `short` | ✅ won't start (Docker: container exits, `api_key Field required`) |
 | The key in any log, local and Docker | ✅ 0 times |
+
+## Part 10: first deploy, to Kubernetes
+
+Project rule: **$0**. A cloud machine big enough for Ollama is billed by the hour, so we deploy to a real Kubernetes cluster on the laptop instead (OrbStack's built-in one-node cluster). The files are the same kind a cloud cluster (EKS, GKE) takes; only the image location, the data volumes and the URL would change.
+
+Files in `k8s/`:
+
+- `deployment.yaml`: run 1 copy of the image, with:
+  - probes on part 7's endpoints: **startup** (wait up to 150 s for the slow start), **liveness** `/health` (restart if stuck), **readiness** `/ready` (no traffic while Ollama is down);
+  - `terminationGracePeriodSeconds: 60` (uvicorn needs 50 s to finish requests);
+  - CPU/memory **requests and limits**;
+  - `Recreate` strategy and 1 replica: SQLite memory can't be shared by two pods.
+- `service.yaml`: a fixed address (`p06-agent:80`) in front of whichever pod is ready.
+- `storage.yaml`: a **PersistentVolumeClaim** (2 Gi) for `checkpoints.sqlite` and the reranker cache, so they survive a new pod.
+- `deploy.sh`: build the image, create the namespace `p06`, create the Secret from `.env`, apply the files, wait until ready. Safe to run again.
+
+```bash
+projects/p06-production-deploy/k8s/deploy.sh
+```
+
+```bash
+kubectl -n p06 port-forward svc/p06-agent 8010:80
+```
+
+```bash
+curl -X POST localhost:8010/chat -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{"question": "Does vitamin D reduce fracture risk?"}'
+```
+
+Useful commands: `kubectl -n p06 get pods`, `kubectl -n p06 logs deploy/p06-agent`, `kubectl -n p06 describe pod -l app=p06-agent` (events: probe failures, OOMKilled). Remove everything: `kubectl delete namespace p06`.
+
+| Check | Result |
+|---|---|
+| `deploy.sh` | ✅ pod `1/1 Running` in ~50 s (startup probe waited for the agent to load) |
+| `/health`, `/ready` through the Service | ✅ `ok`, `ready` |
+| `/chat` without / with the key | ✅ 401 / 200 `VERDICT: SUPPORT` with citations, ~40 s |
+| JSON logs: `kubectl logs` | ✅ same lines as Docker; the key 0 times |
+| Process stops (SIGTERM to PID 1) | ✅ graceful shutdown line, then Kubernetes restarted the container (`RESTARTS 1`) |
+| Pod deleted | ✅ a new pod Ready in ~25 s, no command needed |
+| Conversation after the new pod | ✅ 14 checkpoints of the thread still on the disk; the model saw the earlier question |
+| First try | ❌ Kubernetes refused `hostPath` with `..` in it; fixed with full paths filled in by `deploy.sh` |
+
+Not tested: readiness with Ollama down (it's your shared Ollama); the same logic was checked in part 7.
+
+**What a cloud deploy would add** (when there's a free option): push the image to a registry (ECR), the secret in a secret manager, the data in a managed vector DB and conversations in a managed database instead of the Mac's folders, then more than 1 replica.
 
 ## Results
 
