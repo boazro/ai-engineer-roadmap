@@ -1,0 +1,250 @@
+{
+  "dataset": "v1",
+  "dataset_sha256": "0aa446c3e1ba5e6a7cd0334d45af7943b92824a8428b79263a6c1fe815c52358",
+  "judge_model": "qwen3:8b",
+  "results": [
+    {
+      "id": "0969d61c9e13",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly cites studies that discuss bisphosphonates (alendronate, risedronate) rather than vitamin D supplementation, and the cited abstract [doc:275294] does not support the claim about vitamin D reducing fractures.",
+      "pass": false
+    },
+    {
+      "id": "0a2a8b6a5912",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites abstracts that do not directly support the claim about gut microbiota influencing cancer immunotherapy response.",
+      "pass": false
+    },
+    {
+      "id": "21ec496ba2e7",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "24c4f6e4816e",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly cites doc:27428509 which discusses the renin-angiotensin system and not exercise's effect on insulin sensitivity. The correct supporting documents are doc:5687200 and doc:35271381.",
+      "pass": false
+    },
+    {
+      "id": "29ea6f93dbb4",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly states that statins may have a 'neutral or beneficial effect on glucose metabolism' and cites [doc:5698494] which does not mention glucose metabolism or diabetes risk in the way described.",
+      "pass": false
+    },
+    {
+      "id": "3596fbe104ef",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly cites abstract 1967017 as suggesting smoking is not a risk factor for RA, while the abstract is about genetic factors, not smoking.",
+      "pass": false
+    },
+    {
+      "id": "40640f0aa916",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict is CONTRADICT, but the abstracts do not contradict the claim that microglia are the main immune cells of the CNS. The explanation incorrectly cites abstracts that discuss microglia's broader roles, not that they are not immune cells.",
+      "pass": false
+    },
+    {
+      "id": "5600ae99b14e",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "5f3d63f65f40",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict is CONTRADICT, but the explanation cites only one abstract and does not properly address the contradictory evidence from other abstracts.",
+      "pass": false
+    },
+    {
+      "id": "668f1c4025f4",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly cites the HPV vaccine's role in reducing cervical cancer, which is not mentioned in the provided abstracts.",
+      "pass": false
+    },
+    {
+      "id": "69256a729b7a",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict is CONTRADICT, but none of the abstracts directly contradict the claim about coffee and Parkinson's disease. The explanation incorrectly cites abstracts that do not mention coffee.",
+      "pass": false
+    },
+    {
+      "id": "7e57689fb18e",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites the VERT study for supporting vitamin D's role in fracture reduction, but the abstract for that study discusses risedronate, not vitamin D supplementation. The other citations are relevant but the explanation incorrectly attributes fracture reduction to vitamin D when the study discusses risedronate.",
+      "pass": false
+    },
+    {
+      "id": "846808ef42e0",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "880bc3629694",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "8a8de823d5ed",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly cites a document for a claim not supported by its content",
+      "pass": false
+    },
+    {
+      "id": "8eda8189f452",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites abstracts that do not directly support the claim about metformin reducing cancer incidence, and includes a citation [doc:11481946] that does not mention IGF-1 expression or cancer protection.",
+      "pass": false
+    },
+    {
+      "id": "8f434346648f",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "9e1a0af824f1",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict is CONTRADICT, but the abstracts do not provide evidence to contradict the claim about metformin causing vitamin B12 deficiency. The explanation incorrectly cites doc:42441846 as suggesting a link between metformin and vitamin B12 deficiency, which is not present in the abstract.",
+      "pass": false
+    },
+    {
+      "id": "a3561a8ac26a",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly states that the search results do not mention the effect of aspirin on blood pressure, while [doc:33118292] actually mentions that antiplatelet therapy with aspirin may decrease the plasma concentration of Lp(a).",
+      "pass": false
+    },
+    {
+      "id": "a64fe61cf3af",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites abstracts that do not directly address sleep deprivation affecting memory consolidation. The 'Melatonin' and 'Mindfulness meditation' abstracts discuss sleep quality and circadian rhythms, not sleep deprivation. The 'Cognitive behavioral therapy' abstract discusses insomnia treatment, not memory consolidation.",
+      "pass": false
+    },
+    {
+      "id": "a711f5f58aba",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly cites the abstract and misrepresents the content of the abstracts. The cited abstract does not discuss salt intake or its link to blood pressure and stroke.",
+      "pass": false
+    },
+    {
+      "id": "b741596f9461",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict is incorrect as the task was to write a poem, not to check a scientific claim, and the explanation incorrectly cites documents that do not support the task",
+      "pass": false
+    },
+    {
+      "id": "bad9ea434b83",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict is CONTRADICT, but the abstracts do not contradict the claim. The explanation incorrectly cites the wrong document and does not provide relevant information to support the verdict.",
+      "pass": false
+    },
+    {
+      "id": "c5472d7bf8d1",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites [doc:17088791] which does not support the claim about BRCA1 mutations increasing ovarian cancer risk, while [doc:9394119] does support it.",
+      "pass": false
+    },
+    {
+      "id": "dfb67e024ad7",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The assistant provided multiple verdicts for a single question, which is incorrect. The explanation also contains unsupported claims about NGF and the two-hit hypothesis.",
+      "pass": false
+    },
+    {
+      "id": "fdc11cf81c51",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites abstracts that do not directly support the claim about telomere length shortening with age.",
+      "pass": false
+    },
+    {
+      "id": "feaf44674af1",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly cites 'doc:16701509' and 'doc:32534305' as supporting the claim about obesity and breast cancer risk, but the actual abstracts do not directly state this association. The explanation also misattributes findings to the wrong documents.",
+      "pass": false
+    }
+  ]
+}

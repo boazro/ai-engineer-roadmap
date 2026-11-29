@@ -569,7 +569,17 @@ Reading it:
 - Safe by design: never overwrites a version; a `sha256` over the items makes `load_dataset` refuse a hand-edited file.
 - Why: a score only means something with the test set it came from ("0.82 on v1").
 
+### Part 5: LLM judge
+- `judge.py v1` grades each item **without a reference answer** (logs have none): question + retrieved abstracts + answer → `scope_ok`, `verdict_ok`, `grounded_ok` (LLM) + `citations_ok` (code: every `[doc:id]` was retrieved). `pass` = all four, computed in code.
+- Judge = `qwen3:8b` (not the agent's `llama3.2`) to avoid self-preference; `temperature=0`, `format="json"`; bad JSON counts as fail.
+- First run on v1: pass 5/27 (0.19); scope 27/27, verdict 11/27, grounded 5/27, citations 27/27. Saved in `results/judge_v1.json` with the dataset's sha256.
+- Suspicious: "hi" got CONTRADICT and still passed `scope_ok`. We don't trust the judge yet; part 6 measures it against human labels.
+
 ## Terminology
+- **LLM-as-a-judge:** using a model to grade another model's answers against a rubric.
+- **Reference-free eval:** grading without a known correct answer, only against the question and the evidence.
+- **Rubric:** the fixed list of criteria the judge checks, so every answer is graded the same way.
+- **Self-preference bias:** a model tends to rate its own outputs higher; use a different judge model.
 - **Dataset versioning:** each test set gets a fixed name (v1, v2) and never changes; new data means a new version.
 - **Content hash (sha256):** a fingerprint of the content; any change to the content changes the hash, so edits are detected.
 - **Stable id:** an id derived from the content (here the question), so the same item has the same id in every version.
