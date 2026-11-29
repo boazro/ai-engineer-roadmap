@@ -545,7 +545,15 @@ Reading it:
 - Langfuse trace tags are now `p07-api` / `p07-cli`, so p07's traces can be told apart from p06's when we export them in part 2.
 - Dependencies copied from p06's `pyproject.toml` (minus the Docker-only CPU torch source).
 
+### Part 2: export traces from Langfuse
+- `export_traces.py` reads the last 30 days of root observations named `chat` (one per agent call) and writes `data/local/p07/raw_traces.jsonl` (git-ignored: real user questions can hold private data).
+- Self-hosted Langfuse v4 runs in "events only" mode: the old `/api/public/traces` endpoint is gone, so we read **observations** (`api.observations.get_many`) and ask for the field groups we need (`io`, `metrics`, `trace_context`).
+- Keeps only traces with our tags (`p06/p07-api`, `p06/p07-cli`).
+
 ## Terminology
+- **JSONL:** a file with one JSON object per line. Easy to append to and to read line by line.
+- **Root observation:** the top span of a Langfuse trace; for us it holds the user's input and the agent's final output.
+- **Cursor pagination:** the server returns a page plus a cursor; you send the cursor back to get the next page, until there is none.
 
 ### Tracing
 - **Trace**: one run, question → answer (like one HTTP request).
