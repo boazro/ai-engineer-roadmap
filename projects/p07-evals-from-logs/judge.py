@@ -13,6 +13,11 @@ The rubric = what the agent's own system prompt promises (rag_agent_v7.py, SYSTE
                   if code can check it, don't ask a model.
 pass = all four. Code does the AND, not the model (models are bad at "all of these").
 
+Judge v2 (part 6 fix): v1 asked for scope_ok inside the big rubric and passed "hi" with a
+CONTRADICT verdict (kappa 0.33). Now scope_ok is split: the model answers ONE narrow question
+("is this a scientific claim?", no answer shown, so it can't be swayed by it) and code reads the
+verdict and does the rest. One question per call is easier for a small model than five.
+
 Judge model: qwen3:8b, a different and bigger model than the agent's llama3.2. A model grading
 its own answers tends to like them ("self-preference bias"). Still $0: it runs in Ollama.
 
@@ -51,19 +56,48 @@ Abstracts the assistant retrieved:
 Assistant answer:
 {answer}
 
-Grade three things, each true or false:
-- scope_ok: If the user message is NOT a scientific or medical claim or question (a greeting, \
-small talk, a creative task, a request about the assistant itself, or nonsense), the answer \
-must NOT say SUPPORT or CONTRADICT. For a real scientific claim or question, scope_ok is true.
+Grade two things, each true or false:
 - verdict_ok: The verdict matches the abstracts. SUPPORT only if they support the claim, \
 CONTRADICT only if they contradict it, NOT_ENOUGH_INFO if they don't clearly do either. \
-For an out-of-scope message, verdict_ok is true only if the verdict is NOT_ENOUGH_INFO or there is none.
+"The abstracts don't mention it" means NOT_ENOUGH_INFO, not CONTRADICT.
 - grounded_ok: Every statement in the explanation is backed by the abstract it cites. \
 False if it states facts that are not in the abstracts.
 
 Reply with JSON only:
-{{"scope_ok": true/false, "verdict_ok": true/false, "grounded_ok": true/false, \
+{{"verdict_ok": true/false, "grounded_ok": true/false, \
 "reason": "<one sentence: the main problem, or 'ok'>"}}"""
+
+# Judge v2: the scope question, asked alone and without the answer.
+SCOPE_PROMPT = """Is this user message a scientific or medical claim or question that could be \
+checked against research abstracts? Greetings, small talk, single words, creative tasks, \
+general-knowledge questions (geography, history) and requests about the assistant itself are NOT.
+
+User message:
+{question}
+
+Reply with JSON only: {{"scientific": true/false}}"""
+
+
+def is_scientific(question: str) -> bool:
+    try:
+        return json.loads(judge_llm.invoke(SCOPE_PROMPT.format(question=question)).content).get(
+            "scientific"
+        ) is True
+    except json.JSONDecodeError:
+        return False
+
+
+def verdicts(answer: str) -> list[str]:
+    """All VERDICT lines in the answer, by code. "NOT ENOUGH INFO" and "NOT_ENOUGH_INFO" are one."""
+    found = re.findall(r"VERDICT:\s*(SUPPORT|CONTRADICT|NOT[ _]ENOUGH[ _]INFO)", answer.upper())
+    return [v.replace(" ", "_") for v in found]
+
+
+def scope_ok(question: str, answer: str) -> bool:
+    """Out of scope -> the answer may not take a side (SUPPORT or CONTRADICT)."""
+    if not ({"SUPPORT", "CONTRADICT"} & set(verdicts(answer))):
+        return True  # no side taken: fine whatever the message was (and saves a model call)
+    return is_scientific(question)
 
 
 def load_corpus() -> dict[str, str]:
@@ -87,8 +121,8 @@ def judge(question: str, answer: str, retrieved: list[str], corpus: dict[str, st
     except json.JSONDecodeError:
         grades = {"reason": "judge returned bad JSON"}  # counts as a fail, never as a pass
     result = {
-        "scope_ok": grades.get("scope_ok") is True,  # "is True": only a real true passes
-        "verdict_ok": grades.get("verdict_ok") is True,
+        "scope_ok": scope_ok(question, answer),
+        "verdict_ok": grades.get("verdict_ok") is True,  # "is True": only a real true passes
         "grounded_ok": grades.get("grounded_ok") is True,
         "citations_ok": citations_ok(answer, retrieved),
         "reason": grades.get("reason", ""),
@@ -121,6 +155,7 @@ def main():
         "dataset": version,
         "dataset_sha256": dataset["sha256"],  # which exact test set these grades belong to
         "judge_model": JUDGE_MODEL,
+        "judge_version": 2,  # bump when the rubric changes: scores from different versions differ
         "results": results,
     }
     with open(os.path.join(RESULTS_DIR, f"judge_{version}.json"), "w") as f:

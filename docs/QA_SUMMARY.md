@@ -583,8 +583,12 @@ Reading it:
 - Reference labels: `labels/claude_v1.json`, made by Claude (a stronger model), **not** a human. `agreement.py v1 claude` picks them. This is a cheaper stand-in: it tells you how far the judge is from a better grader, not from a person.
 - First result: accuracy **0.81** but kappa **0.33** (weak). Both pass rates are low (0.15 vs 0.19), so a high accuracy comes cheap; kappa shows it.
 - Judge too kind (3): "hi", "cancer" and a CONTRADICT that should be NOT_ENOUGH_INFO all passed. The `scope_ok` check doesn't work. Too strict (2): borderline answers with partly wrong citations.
+- **Judge v2 fix:** `scope_ok` moved out of the big rubric. Code reads the verdict; only when it takes a side (SUPPORT/CONTRADICT) does the model answer one narrow question, "is this a scientific claim?", without seeing the answer. The rubric also says "not mentioned" means NOT_ENOUGH_INFO. Results carry `judge_version: 2`.
+- After the fix: accuracy 0.81 → **0.89**, kappa 0.33 → **0.66** (good). Too strict: 2 → 0. Still too kind (3): "cancer", one CONTRADICT that should be NOT_ENOUGH_INFO, one weakly grounded answer.
+- Caveat: we fixed the rubric while looking at these same 27 items, so 0.66 is optimistic (**overfitting** to the calibration set). The honest check is a fresh set (v2) labeled before running the judge.
 
 ## Terminology
+- **Overfitting (to the eval):** tuning a judge or model on the same items you measure it on, so the score looks better than it will be on new data. Keep a held-out set.
 - **Judge calibration:** measuring how often an LLM judge agrees with human labels, before trusting its scores.
 - **Cohen's kappa:** agreement beyond chance. 1 perfect, 0 no better than guessing, >0.6 good.
 - **Confusion matrix:** a 2×2 table of human vs judge grades; "judge too kind" (bad answers pass) is the dangerous cell.
