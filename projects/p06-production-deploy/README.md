@@ -21,10 +21,10 @@
 | 8 ✅ | Logs: one JSON line per request to stdout (structlog, `json_logs.py`), with a request ID | Logs you can't search, or log files lost with the container |
 | 9 ✅ | Protecting the endpoint: Bearer API key, rate limit (slowapi), timeout, question length (`security.py`) | Strangers running up the bill or blocking the server |
 | 10 ✅ | First deploy to Kubernetes (local, OrbStack, $0): Deployment with probes, Service, Secret, disk (`k8s/`) | A crashed app staying down; lost conversations on restart; deploying by hand |
-| 10b ✅ | Calling a remote model safely: retry with exponential backoff + jitter (`retry.py`); idempotency (`Idempotency-Key`, `idempotency.py`) | One network blip failing a user's question; all copies retrying at once ("thundering herd"); a client's retry answering, and saving to the thread, twice |
-| 11 | CI/CD: GitHub Actions, evals as the gate | Manual deploys; a worse version reaching users |
-| 12 | Rollouts and rollback (staging, traffic split) | A bad deploy that's hard to undo |
-| 13 | Monitoring in production (Langfuse traces, alerts) | Finding out from users that it's broken |
+| 10b ✅ | Calling a remote model safely: retry with exponential backoff + jitter (`resilience.py`); idempotency (`Idempotency-Key`, `idempotency.py`) | One network blip failing a user's question; all copies retrying at once ("thundering herd"); a client's retry answering, and saving to the thread, twice |
+| 11 ⏭️ | CI/CD: GitHub Actions, evals as the gate (skipped for now) | Manual deploys; a worse version reaching users |
+| 12 ⏭️ | Rollouts and rollback (staging, traffic split) (skipped for now) | A bad deploy that's hard to undo |
+| 13 ✅ | Monitoring: `/metrics` + Prometheus alert rules in Kubernetes; Langfuse traces linked to thread and request ID | Finding out from users that it's broken |
 
 From part 6 on, p06 teaches deployment only; the agent's logic doesn't change.
 
@@ -280,7 +280,7 @@ Not tested: readiness with Ollama down (it's your shared Ollama); the same logic
 
 Two sides of one problem: networks fail for a moment, and someone tries again.
 
-**Our server retries the model** (`retry.py`, LangChain's `ModelRetryMiddleware`, added in `build_agent`):
+**Our server retries the model** (`resilience.py`, LangChain's `ModelRetryMiddleware`, added in `build_agent`):
 - Only temporary errors: can't connect, timeout, HTTP 429/500/502/503/504. "Model not found" fails at once.
 - Waits about 1 s, 2 s, 4 s (**exponential backoff**, max 10 s), each moved by ±25% (**jitter**), so many clients don't retry at the same moment.
 - `MODEL_MAX_RETRIES=3` (4 tries in total). All of them count inside `REQUEST_TIMEOUT_S`.
@@ -310,6 +310,30 @@ curl -X POST localhost:8000/chat -H "Authorization: Bearer $API_KEY" -H "Content
 | Key A again after it finished | ✅ same body, in 33 ms (vs ~20 s), `idempotent-replayed: true`, log `chat replayed` |
 | Key A with another question | ✅ 422 |
 | Key B fails (Ollama down), then retried | ✅ 500, then 200: it ran again |
+
+## Part 13: monitoring
+
+Logs show one request; **metrics** show the whole picture over time, and **alerts** tell you when it breaks, before a user does. All local, $0.
+
+- `monitoring.py` + `GET /metrics`: request count by route and status, request duration (histogram), failed model calls. Prometheus' text format, no key (counts only).
+- `k8s/prometheus.yaml`: Prometheus in the `p06` namespace, scraping every 15 s, with 4 alert rules: `AgentDown`, `HighErrorRate` (>10% 5xx), `SlowChat` (/chat p95 > 30 s), `ModelFailing` (>3 failed model calls in 5 min). A headless Service lets it scrape the pod even when it's not ready.
+- Langfuse traces (`run_config`): session = thread id, `request_id` in the metadata, tag `p06-api`. From a log line's `request_id` you can find the trace. Needs `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` in `.env` (from the Langfuse UI at http://localhost:3000, `make langfuse-up`); `deploy.sh` puts them in the Secret.
+
+```bash
+kubectl -n p06 port-forward svc/prometheus 9091:9090
+```
+
+Then open http://localhost:9091: **Status → Targets** (is the agent scraped), **Alerts** (what's firing), **Query** e.g. `sum by (status) (rate(http_requests_total[5m]))`.
+
+| Check | Result |
+|---|---|
+| `/metrics` after a chat and a random URL | ✅ `http_requests_total{path="/chat",status="200"} 1`, `{path="other",status="404"} 1` |
+| Prometheus target | ✅ `p06-agent-metrics:8000` `up` |
+| Normal traffic | ✅ all 4 rules `inactive` |
+| `OLLAMA_HOST` set to a closed port, 3 chats | ✅ pod `0/1` (readiness), 500s; after 1 min `HighErrorRate` and `ModelFailing` **firing**, while `AgentDown` stays inactive (still scraped while not ready) |
+| Agent scaled to 0 replicas | ✅ `AgentDown` **firing** |
+| `deploy.sh` again | ✅ back to normal |
+| Langfuse trace with session and request_id | ⏳ needs your Langfuse API keys in `.env` |
 
 ## Results
 

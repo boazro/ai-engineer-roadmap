@@ -22,6 +22,7 @@ import httpx
 import structlog
 from config import settings
 from langchain.agents.middleware import ModelRetryMiddleware
+from monitoring import MODEL_FAILURES
 
 logger = structlog.get_logger()
 
@@ -39,6 +40,7 @@ def is_temporary(error: Exception) -> bool:
         # The ollama client (and most API clients) put the HTTP status on the error.
         temporary = getattr(error, "status_code", None) in TEMPORARY_STATUSES
     logger.warning("model call failed", error=type(error).__name__, temporary=temporary)
+    MODEL_FAILURES.labels(temporary=str(temporary)).inc()  # part 13: for the alert rule
     return temporary
 
 

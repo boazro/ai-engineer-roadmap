@@ -511,14 +511,32 @@ Reading it:
 - **One replica + `Recreate`:** SQLite can't be shared by two pods, and the disk can be mounted by one node only. More replicas need a shared database first.
 - **Gotchas:** `hostPath` must be a full path without `..`; `SIGKILL` sent to PID 1 from inside the container is ignored by Linux (use SIGTERM, or delete the pod).
 
-### 15. Part 10b: retry, backoff, jitter, idempotency (`retry.py`, `idempotency.py`)
+### 15. Part 10b: retry, backoff, jitter, idempotency (`resilience.py`, `idempotency.py`)
 - **Prevents:** one network blip failing a user's question; all clients retrying at the same moment and knocking the service down again (thundering herd); a client's retry running the agent twice (double cost, the Q&A saved twice in the thread).
 - **Retry (server → model):** `ModelRetryMiddleware` in `build_agent`; only temporary errors (`is_temporary`: connection/timeout, 429, 5xx). Waits `1 × 2^n` s, max 10 s, ±25% jitter. Up to `MODEL_MAX_RETRIES` (3) retries, inside the request timeout.
 - **Retry only what's safe:** a model call changes nothing, so it can run twice. Retrying a tool that sends an email could send it twice.
 - **`on_failure="error"`:** the library's default (`"continue"`) turns the final error into the agent's answer, saved in the thread. We raise instead → 500 + `request_id`.
 - **Idempotency (client → server):** `Idempotency-Key` header; the answer is saved per (caller, key). Finished → replay; running → 409; different body → 422; failed → forgotten so it can run again. Body fingerprint uses `exclude_unset=True`, so the thread id the server made up doesn't make two identical requests look different.
 - **Limits:** in memory, one process; several replicas need a shared store (Redis). Not on `/chat/stream`.
+- **`ModelRetryMiddleware` settings:**
+  - `max_retries` (2): extra tries after the first; 0 = off.
+  - `retry_on`: a tuple of error types or a function `(error) -> bool`. The default retries every Exception, so pass your own filter.
+  - `on_failure` ("continue"): `"continue"` returns the error as an `AIMessage` (saved in the thread), `"error"` raises it, a function `(error) -> str` gives your own message.
+  - `initial_delay` (1.0), `backoff_factor` (2.0; 0 = constant), `max_delay` (60.0): wait = `min(initial × factor^n, max)`.
+  - `jitter` (True): ±25% on each wait.
+  - A non-retryable error is raised at once; LangGraph's control signals (`GraphBubbleUp`, e.g. a HITL pause) are never retried. It only covers model calls; tools have `ToolRetryMiddleware`.
 - **Testing a flaky service:** point `OLLAMA_HOST` at a closed port (down), then start a small TCP forwarder there (comes back).
+
+### 16. Part 13: monitoring (`monitoring.py`, `k8s/prometheus.yaml`, Langfuse metadata)
+- **Prevents:** finding out from users that it's broken; not knowing whether it's getting slower or failing more; not being able to go from one bad answer to what the agent did.
+- **Three signals:** **logs** (part 8: what happened in one request), **traces** (Langfuse: each step of the agent in one request), **metrics** (Prometheus: totals and rates over time, the only one you alert on).
+- **Metrics (`/metrics`):** `http_requests_total{path,status}` (Counter), `http_request_duration_seconds{path}` (Histogram, buckets up to 120 s), `model_call_failures_total{temporary}`. Labels use the route template; unknown URLs → `other` (keeps cardinality low).
+- **Prometheus** scrapes every 15 s and checks rules: `AgentDown` (`up == 0`), `HighErrorRate` (>10% 5xx), `SlowChat` (p95 > 30 s, the SLO), `ModelFailing` (>3 failed model calls in 5 min). `for: 1m` so a blip doesn't alert.
+- **Headless Service with `publishNotReadyAddresses`:** Prometheus still scrapes a pod that isn't ready; through the normal Service the metrics would vanish exactly when the pod is sick.
+- **Langfuse traces:** `run_config` adds `langfuse_session_id` = thread (one session per conversation), `request_id` from structlog's contextvars, tag `p06-api`, name `chat`. Log line → request_id → trace.
+- **Tested by breaking it:** wrong `OLLAMA_HOST` → pod not ready, 500s → `HighErrorRate` and `ModelFailing` firing; 0 replicas → `AgentDown` firing.
+- **In a real setup:** Alertmanager sends firing alerts to Slack/pager; Grafana for dashboards; `/metrics` reachable only inside the cluster.
+- **Gotcha:** a local file named `retry.py` clashed with an installed package called `retry` (pyright picked the package). Renamed to `resilience.py`.
 
 ## Terminology
 
@@ -728,6 +746,20 @@ Reading it:
 - **Idempotent**: doing it twice has the same effect as doing it once (reading is; sending an email isn't).
 - **`Idempotency-Key`**: a unique id the client sends with a request and again with its retries, so the server runs it once and replays the saved answer.
 - **409 Conflict**: the request clashes with the current state (here: the same key is still running).
+- **Monitoring / observability**: knowing how the running app behaves from the outside, through logs, metrics and traces.
+- **Metric**: a number measured over time (requests, errors, latency).
+- **Prometheus**: an open-source monitoring system: scrapes `/metrics`, stores time series, evaluates alert rules. **PromQL** is its query language.
+- **Scrape**: Prometheus fetching a target's `/metrics` page on a schedule.
+- **Counter / Gauge / Histogram**: only goes up / goes up and down / counts values into buckets so percentiles can be computed.
+- **Time series / label / cardinality**: one metric + one set of label values over time; labels split a metric (`status="500"`); cardinality = how many series there are (unbounded label values blow it up).
+- **`rate()` / `increase()`**: PromQL: per-second growth of a counter over a window / total growth over a window.
+- **Percentile (p50, p95)**: the value under which 50% / 95% of requests fall. p95 shows what the slow users see; an average hides it.
+- **SLO (service level objective)**: a target you promise yourself, e.g. "95% of /chat answers within 30 s".
+- **Alert rule / firing / `for`**: a condition on metrics; it fires when it stays true for the `for` time (pending before that).
+- **Alertmanager**: Prometheus' companion that sends firing alerts to people (Slack, email, pager) and groups or silences them.
+- **ConfigMap**: a Kubernetes object holding config files or values for pods.
+- **Headless Service**: a Service with `clusterIP: None`; its name resolves straight to the pod IPs.
+- **Session (Langfuse)**: traces grouped together, here all traces of one conversation (thread).
 - **ECS Fargate / Express Mode**: AWS's simpler container service (not Kubernetes); Express Mode makes the URL, load balancer and scaling from one image. Billed per hour of CPU/RAM.
 
 ## Learning resources

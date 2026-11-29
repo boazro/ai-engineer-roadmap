@@ -43,6 +43,9 @@ spec:
               value: /data/checkpoints.sqlite
             - name: HF_HOME
               value: /data/huggingface
+            # Part 13: traces go to the Langfuse running on the Mac (infra/langfuse).
+            - name: LANGFUSE_HOST
+              value: http://host.docker.internal:3000
           # ...and secrets from the Secret deploy.sh created from .env. The key is never in
           # a file in git.
           envFrom:

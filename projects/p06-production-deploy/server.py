@@ -12,8 +12,10 @@ Part 8: logs are JSON lines on stdout (structlog, json_logs.py); one line per re
 Part 9: /chat and /chat/stream need an API key ("Authorization: Bearer <key>"), are
         rate-limited per key (slowapi, security.py), cap the question's length, and give up
         after REQUEST_TIMEOUT_S.
-Part 10b: failed model calls are retried with backoff and jitter (retry.py); /chat accepts an
+Part 10b: failed model calls are retried with backoff and jitter (resilience.py); /chat accepts an
         Idempotency-Key header, so a client's retry doesn't run the question twice.
+Part 13: GET /metrics for Prometheus (monitoring.py); Langfuse traces carry the thread and
+        request ID.
 
 Run and try: see "Run" in README.md.
 """
@@ -35,6 +37,7 @@ from json_logs import setup_logging
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from mcp import Client
 from mcp_tools import load_tools
+from monitoring import LATENCY, REQUESTS, metrics_text
 from pydantic import BaseModel, Field
 from rag_agent_v6 import MCP_SERVER, ask, build_agent, run_config
 from security import RATE_LIMIT, caller_id, limiter, require_api_key
@@ -75,7 +78,8 @@ app = FastAPI(title="RAG agent API", lifespan=lifespan)
 # Part 9: slowapi finds its limiter on app.state; when a caller is over the limit it raises
 # RateLimitExceeded, and slowapi's handler turns that into a 429 with Retry-After.
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+# (slowapi's handler is typed for RateLimitExceeded only; Starlette expects any Exception.)
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # pyright: ignore[reportArgumentType]
 
 
 # --- Part 8: one log line per request -----------------------------------------------------------
@@ -116,6 +120,12 @@ async def log_requests(request: Request, call_next):
             duration_ms=ms(start),
         )
     response.headers["X-Request-ID"] = request_id
+    # Part 13: count it for /metrics. The route template ("/chat"), not the raw URL: a bot trying
+    # 10,000 random URLs would otherwise make 10,000 series. Unknown URLs share "other".
+    route = request.scope.get("route")
+    path = route.path if route else "other"
+    REQUESTS.labels(path=path, status=str(response.status_code)).inc()
+    LATENCY.labels(path=path).observe(time.perf_counter() - start)
     return response
 
 
@@ -175,6 +185,15 @@ async def ready():
     return {"status": "ready"}
 
 
+# Part 13: Prometheus fetches this every 15 s. Open like /health: Prometheus has no key. It shows
+# only counts and timings, no questions or answers; in a real setup it's reached only from
+# inside the cluster, never through the public URL.
+@app.get("/metrics")
+def metrics() -> Response:
+    body, content_type = metrics_text()
+    return Response(body, media_type=content_type)
+
+
 # Part 9, in the order they run:
 # 1. dependencies=[Depends(require_api_key)]: the Authorization header must hold the key (401).
 # 2. @limiter.shared_limit(...): slowapi counts this caller's requests (429 when over).
@@ -198,11 +217,11 @@ async def chat(request: Request, response: Response, body: ChatRequest) -> ChatR
         key = f"{caller_id(request)}:{key[:100]}"
         body_fingerprint = idempotency.fingerprint(body.model_dump_json(exclude_unset=True))
         saved = idempotency.get(key)
-        if saved and saved.fingerprint != body_fingerprint:
-            raise HTTPException(422, "Idempotency-Key was already used for a different request")
-        if saved and saved.response is None:
-            raise HTTPException(409, "a request with this Idempotency-Key is still running")
-        if saved:
+        if saved is not None:
+            if saved.fingerprint != body_fingerprint:
+                raise HTTPException(422, "Idempotency-Key was already used for a different request")
+            if saved.response is None:
+                raise HTTPException(409, "a request with this Idempotency-Key is still running")
             logger.info("chat replayed", thread_id=saved.response["thread_id"])
             response.headers["Idempotent-Replayed"] = "true"
             return ChatResponse(**saved.response)

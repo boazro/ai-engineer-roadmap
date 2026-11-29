@@ -51,4 +51,6 @@ class Settings(BaseSettings):
     idempotency_ttl_s: float = Field(default=3600, gt=0)
 
 
-settings = Settings()
+# api_key has no default, so pyright thinks it's missing here; pydantic reads it from the
+# environment at run time (and stops with a clear error if it isn't there).
+settings = Settings()  # pyright: ignore[reportCallIssue]

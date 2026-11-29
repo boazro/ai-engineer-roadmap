@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+import structlog
 from config import settings
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
@@ -55,7 +56,7 @@ from langgraph.store.sqlite.aio import AsyncSqliteStore
 from langgraph.types import Command, Interrupt
 from mcp import Client, StdioServerParameters
 from mcp_tools import load_tools
-from retry import model_retry
+from resilience import model_retry
 
 langfuse_handler = CallbackHandler()
 
@@ -224,9 +225,21 @@ def build_agent(
 
 def run_config(thread_id: str | None = None) -> RunnableConfig:
     """The per-run config. thread_id picks which saved conversation to continue."""
-    config: RunnableConfig = {"callbacks": [langfuse_handler]}
+    # p06 part 13: labels on the Langfuse trace, so you can find it from a log line or a user's
+    # report. session = the thread (Langfuse groups a conversation's traces under it), and the
+    # request_id that server.py's middleware put in structlog's contextvars (None in the CLI).
+    request_id = structlog.contextvars.get_contextvars().get("request_id")
+    config: RunnableConfig = {
+        "callbacks": [langfuse_handler],
+        "metadata": {
+            "langfuse_trace_name": "chat",
+            "langfuse_tags": ["p06-api"] if request_id else ["p06-cli"],
+            "request_id": request_id,
+        },
+    }
     if thread_id is not None:
         config["configurable"] = {"thread_id": thread_id}
+        config["metadata"]["langfuse_session_id"] = thread_id
     return config
 
 

@@ -18,18 +18,24 @@ docker build -t "p06-agent:$TAG" -f "$P06_DIR/Dockerfile" "$REPO_DIR"
 kubectl --context "$KUBECONTEXT" create namespace "$NS" --dry-run=client -o yaml \
   | kubectl --context "$KUBECONTEXT" apply -f -
 
-# 3. Secret from .env. Created from the value on the fly, so no file holds it.
-if [ -z "${API_KEY:-}" ]; then
-  API_KEY="$(grep '^API_KEY=' "$P06_DIR/.env" | cut -d= -f2-)"
-fi
-k create secret generic p06-secrets --from-literal=API_KEY="$API_KEY" \
+# 3. Secret from .env. Created from the values on the fly, so no file holds them.
+# A variable already set in the shell wins over .env.
+from_env() {
+  if [ -n "${!1:-}" ]; then echo "${!1}"; else grep "^$1=" "$P06_DIR/.env" 2>/dev/null | cut -d= -f2-; fi
+}
+k create secret generic p06-secrets \
+  --from-literal=API_KEY="$(from_env API_KEY)" \
+  --from-literal=LANGFUSE_PUBLIC_KEY="$(from_env LANGFUSE_PUBLIC_KEY)" \
+  --from-literal=LANGFUSE_SECRET_KEY="$(from_env LANGFUSE_SECRET_KEY)" \
   --dry-run=client -o yaml | k apply -f -
 
 # 4. The app: disk, Service, Deployment (with this folder's path and the image tag filled in).
-k apply -f "$P06_DIR/k8s/storage.yaml" -f "$P06_DIR/k8s/service.yaml"
+k apply -f "$P06_DIR/k8s/storage.yaml" -f "$P06_DIR/k8s/service.yaml" \
+  -f "$P06_DIR/k8s/prometheus.yaml"  # part 13: monitoring
 sed -e "s|__P06_DIR__|$P06_DIR|g" -e "s|__REPO_DIR__|$REPO_DIR|g" -e "s|p06-agent:v1|p06-agent:$TAG|" \
   "$P06_DIR/k8s/deployment.yaml" | k apply -f -
 
 # 5. Wait until the new pod is Ready (startup + readiness probes passed).
 k rollout status deployment/p06-agent --timeout=300s
 echo "Deployed. Reach it with: kubectl -n $NS port-forward svc/p06-agent 8010:80"
+echo "Prometheus:              kubectl -n $NS port-forward svc/prometheus 9091:9090"

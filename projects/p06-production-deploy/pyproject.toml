@@ -31,6 +31,7 @@ dependencies = [
     "slowapi>=0.1.9",  # part 9: rate limiting
     # Listed here (it comes with sentence-transformers anyway) so the source below applies.
     "torch>=2.8",
+    "prometheus-client>=0.21",
 ]
 
 [tool.uv]
