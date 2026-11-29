@@ -5,7 +5,32 @@ description = "Project 7: Evals, a test-set generator from production logs"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 # Add this project's own dependencies here (copy-forward: see docs/architecture.md).
-dependencies = []
+dependencies = [
+    # From p04 (the agent)
+    "datasets>=3.0",
+    "langchain>=1.0",
+    "langchain-chroma>=1.1.0",
+    "langchain-community>=0.4.2",
+    "langchain-ollama>=0.3.10",
+    "langchain-text-splitters>=1.1.3",
+    "langfuse>=5.2.0",
+    "langgraph>=1.0",
+    "pandas>=3.1.1",
+    "mcp>=2.3",
+    "pypdf>=7.1.0",
+    "python-dotenv>=1.2.1",
+    "rank-bm25>=0.2.2",
+    "sentence-transformers>=6.3.0",
+    "langgraph-checkpoint-sqlite>=3.0",
+    # New in p06 (the web server)
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "pydantic-settings>=2.6",  # part 6: settings from environment variables
+    "httpx>=0.28",  # part 7: /ready calls Ollama (already installed; listed because we import it)
+    "structlog>=25.1",  # part 8: JSON logs with fields and per-request context
+    "slowapi>=0.1.9",  # part 9: rate limiting
+    "prometheus-client>=0.21",  # part 13: /metrics
+]
 
 [tool.uv]
 # Plain scripts, not an installable package.

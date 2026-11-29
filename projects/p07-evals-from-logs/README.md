@@ -17,7 +17,7 @@ cp projects/p06-production-deploy/*.py projects/p07-evals-from-logs/
 ## Run
 
 ```bash
-uv run --package p07-evals-from-logs python projects/p07-evals-from-logs/agent.py
+uv run --package p07-evals-from-logs python projects/p07-evals-from-logs/rag_agent_v7.py
 ```
 
 ## Results

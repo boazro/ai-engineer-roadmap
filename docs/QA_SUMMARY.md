@@ -538,6 +538,13 @@ Reading it:
 - **In a real setup:** Alertmanager sends firing alerts to Slack/pager; Grafana for dashboards; `/metrics` reachable only inside the cluster.
 - **Gotcha:** a local file named `retry.py` clashed with an installed package called `retry` (pyright picked the package). Renamed to `resilience.py`.
 
+## p07: Evals from logs
+
+### Part 1: copy the agent forward
+- Copied p06's `*.py` and `.env.example` into p07; `rag_agent_v6.py` → `rag_agent_v7.py` (logic unchanged).
+- Langfuse trace tags are now `p07-api` / `p07-cli`, so p07's traces can be told apart from p06's when we export them in part 2.
+- Dependencies copied from p06's `pyproject.toml` (minus the Docker-only CPU torch source).
+
 ## Terminology
 
 ### Tracing
