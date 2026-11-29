@@ -557,7 +557,17 @@ Reading it:
 - Gotcha: the root observation is named `LangGraph`; `chat` is the *trace* name, so filter on `trace_name`.
 - Result: 30 traces exported. Found already: the agent gives a SUPPORT/CONTRADICT verdict even for "hi" and "?".
 
+### Part 3: clean the traces
+- `clean_traces.py`: raw → clean in 4 steps: **parse** (question, answer, retrieved doc_ids from the message list), **drop** (errors, empty), **redact** (email, phone → `[EMAIL]`, `[PHONE]`), **dedupe** (lower case, no punctuation).
+- Result: 30 raw → 27 clean (3 duplicates).
+- Two lessons from the run: a too-loose phone regex also matched paper IDs like `[doc:12345678]` (fixed with a lookbehind), and regex can't find names ("Dana Levi" stays). Real systems use a PII library such as Presidio.
+- Kept on purpose: off-topic, "hi", injection. They are good test cases; the agent should refuse them.
+
 ## Terminology
+- **PII (personally identifiable information):** data that identifies a person: name, email, phone, ID number. Must be removed before logs become shared test data.
+- **Redaction:** replacing sensitive text with a placeholder like `[EMAIL]`.
+- **Deduplication:** keeping one copy of repeated items, so a common question doesn't count twice in a score.
+- **False positive:** a check fires on something it shouldn't (a paper ID taken for a phone number).
 - **Synthetic traffic:** made-up requests sent to test or warm up a system; always label it so it never mixes with real user data.
 - **JSONL:** a file with one JSON object per line. Easy to append to and to read line by line.
 - **Root observation:** the top span of a Langfuse trace; for us it holds the user's input and the agent's final output.
