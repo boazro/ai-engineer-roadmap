@@ -19,9 +19,12 @@ kubectl --context "$KUBECONTEXT" create namespace "$NS" --dry-run=client -o yaml
   | kubectl --context "$KUBECONTEXT" apply -f -
 
 # 3. Secret from .env. Created from the values on the fly, so no file holds them.
-# A variable already set in the shell wins over .env.
+# A variable already set in the shell wins over .env. Quotes around a value in .env
+# (KEY="abc") are removed, as python-dotenv does; otherwise they'd end up inside the secret.
 from_env() {
-  if [ -n "${!1:-}" ]; then echo "${!1}"; else grep "^$1=" "$P06_DIR/.env" 2>/dev/null | cut -d= -f2-; fi
+  if [ -n "${!1:-}" ]; then echo "${!1}"; else
+    grep "^$1=" "$P06_DIR/.env" 2>/dev/null | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+  fi
 }
 k create secret generic p06-secrets \
   --from-literal=API_KEY="$(from_env API_KEY)" \

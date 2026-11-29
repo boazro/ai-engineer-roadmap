@@ -333,10 +333,18 @@ Then open http://localhost:9091: **Status → Targets** (is the agent scraped), 
 | `OLLAMA_HOST` set to a closed port, 3 chats | ✅ pod `0/1` (readiness), 500s; after 1 min `HighErrorRate` and `ModelFailing` **firing**, while `AgentDown` stays inactive (still scraped while not ready) |
 | Agent scaled to 0 replicas | ✅ `AgentDown` **firing** |
 | `deploy.sh` again | ✅ back to normal |
-| Langfuse trace with session and request_id | ⏳ needs your Langfuse API keys in `.env` |
+| Langfuse trace with session and request_id | ⚠️ not verified: keys are in `.env` and deployed (v3), but the project ended before a trace was checked |
 
 ## Results
 
 | Metric | Value | Notes |
 |---|---|---|
-| _tbd_ | | |
+| Image size | 2.25 GB | was 10.2 GB before CPU-only torch (part 4b) |
+| Startup | ~10-50 s | MCP server, BM25 index, reranker; Kubernetes' startup probe allows 150 s |
+| `/chat` latency | ~8-40 s | llama3.2 on CPU via Ollama; the 60 s timeout returns 504 |
+| Idempotent replay | 33 ms | vs ~20 s for a real run (part 10b) |
+| Recovery | ~25 s | a deleted pod is replaced and ready without any command (part 10) |
+| Alerts | 3 of 4 seen firing | `HighErrorRate`, `ModelFailing`, `AgentDown`; `SlowChat` not triggered |
+| Cost | $0 | everything local: OrbStack Kubernetes, Ollama, Langfuse, Prometheus |
+
+Skipped: part 5 (reverted), parts 11-12 (CI/CD with an eval gate, rollouts and rollback).
