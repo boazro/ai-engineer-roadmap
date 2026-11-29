@@ -12,6 +12,7 @@ Plus the confusion matrix and the items where they disagree: those tell you how 
 rubric (part 6 -> fix -> run judge.py again -> run this again).
 
     uv run --package p07-evals-from-logs python projects/p07-evals-from-logs/agreement.py v1
+    ... agreement.py v1 claude   # compare with labels/claude_v1.json instead of human_v1.json
 """
 
 import json
@@ -37,11 +38,15 @@ def cohens_kappa(a: list[bool], b: list[bool]) -> float:
 
 def main():
     version = sys.argv[1] if len(sys.argv) > 1 else "v1"
+    # Who made the reference labels: "human" (label.py) or "claude" (a stronger model, a
+    # cheaper stand-in: it tells you how far the judge is from a better grader, not from a person).
+    labeler = sys.argv[2] if len(sys.argv) > 2 else "human"
     dataset = load_dataset(version)
     with open(os.path.join(HERE, "results", f"judge_{version}.json")) as f:
         judge_run = json.load(f)
-    with open(os.path.join(HERE, "labels", f"human_{version}.json")) as f:
-        human = json.load(f)["labels"]
+    with open(os.path.join(HERE, "labels", f"{labeler}_{version}.json")) as f:
+        human = json.load(f)["labels"]  # "human" = the reference labels, whoever made them
+    print(f"reference labels: {labeler}")
 
     # Both files must be about this exact dataset (part 4's hash), or the comparison is meaningless.
     if judge_run["dataset_sha256"] != dataset["sha256"]:

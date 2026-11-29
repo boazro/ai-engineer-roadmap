@@ -580,6 +580,9 @@ Reading it:
 - `agreement.py v1`: accuracy, **Cohen's kappa**, confusion matrix, and every disagreement with both reasons. Refuses judge results from a different dataset hash.
 - Why kappa: a judge that always says "fail" gets accuracy 0.90 when 90% of answers fail, but kappa 0.0.
 - Loop: label → agreement → fix the rubric from the disagreements → `judge.py` again → agreement again.
+- Reference labels: `labels/claude_v1.json`, made by Claude (a stronger model), **not** a human. `agreement.py v1 claude` picks them. This is a cheaper stand-in: it tells you how far the judge is from a better grader, not from a person.
+- First result: accuracy **0.81** but kappa **0.33** (weak). Both pass rates are low (0.15 vs 0.19), so a high accuracy comes cheap; kappa shows it.
+- Judge too kind (3): "hi", "cancer" and a CONTRADICT that should be NOT_ENOUGH_INFO all passed. The `scope_ok` check doesn't work. Too strict (2): borderline answers with partly wrong citations.
 
 ## Terminology
 - **Judge calibration:** measuring how often an LLM judge agrees with human labels, before trusting its scores.
