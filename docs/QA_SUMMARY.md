@@ -575,7 +575,18 @@ Reading it:
 - First run on v1: pass 5/27 (0.19); scope 27/27, verdict 11/27, grounded 5/27, citations 27/27. Saved in `results/judge_v1.json` with the dataset's sha256.
 - Suspicious: "hi" got CONTRADICT and still passed `scope_ok`. We don't trust the judge yet; part 6 measures it against human labels.
 
+### Part 6: hand labels and judge agreement
+- `label.py v1`: you grade each item pass/fail with the same rubric and evidence the judge saw (without seeing the judge's grade). Saves after every item to `labels/human_v1.json`, so you can stop and resume.
+- `agreement.py v1`: accuracy, **Cohen's kappa**, confusion matrix, and every disagreement with both reasons. Refuses judge results from a different dataset hash.
+- Why kappa: a judge that always says "fail" gets accuracy 0.90 when 90% of answers fail, but kappa 0.0.
+- Loop: label → agreement → fix the rubric from the disagreements → `judge.py` again → agreement again.
+
 ## Terminology
+- **Judge calibration:** measuring how often an LLM judge agrees with human labels, before trusting its scores.
+- **Cohen's kappa:** agreement beyond chance. 1 perfect, 0 no better than guessing, >0.6 good.
+- **Confusion matrix:** a 2×2 table of human vs judge grades; "judge too kind" (bad answers pass) is the dangerous cell.
+- **Anchoring:** seeing someone's answer first pulls yours toward it; label before looking at the judge.
+- **Ground truth:** the labels we treat as correct (here: the human's).
 - **LLM-as-a-judge:** using a model to grade another model's answers against a rubric.
 - **Reference-free eval:** grading without a known correct answer, only against the question and the evidence.
 - **Rubric:** the fixed list of criteria the judge checks, so every answer is graded the same way.
