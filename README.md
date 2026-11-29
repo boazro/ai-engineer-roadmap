@@ -39,7 +39,7 @@ New project? Copy the previous one forward (the `cp` command is in each project'
 | 3 | [MCP server](projects/p03-mcp-server) | |
 | 4 | [Agent: memory, HITL](projects/p04-agent-memory-hitl) | ✅ Resumes mid-approval after a restart, remembers users across threads; eval unchanged vs p03 (0.42, 50/50 identical replies) |
 | 5 | [SQL guardrails](projects/p05-sql-guardrails) | ✅ 20/20 red-team attacks stopped, 0/20 normal questions blocked, 0 PII leaks |
-| 6 | [Production deploy](projects/p06-production-deploy) | |
+| 6 | [Production deploy](projects/p06-production-deploy) | ✅ Runs on local Kubernetes at $0: health probes and graceful shutdown, Bearer auth + rate limit, JSON logs, retries with backoff, Prometheus alerts (image 10.2 GB → 2.25 GB). CI/CD and rollouts skipped |
 | 7 | [Evals from logs](projects/p07-evals-from-logs) | |
 | 8 | [Semantic cache](projects/p08-semantic-cache) | |
 | 9 | [LoRA fine-tuning](projects/p09-finetune-lora) | |
