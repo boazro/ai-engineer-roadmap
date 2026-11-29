@@ -3,8 +3,8 @@
 These logs are the raw material for the test set: real questions real users asked,
 not questions we made up (like p01's hand-written golden set).
 
-One agent call = one trace. The trace's root observation (named "chat" by run_config in
-rag_agent_v7.py) holds the user's question (input) and the agent's answer (output).
+One agent call = one trace (named "chat" by run_config in
+rag_agent_v7.py). Its root observation holds the user's question (input) and the answer (output).
 
 Run (Langfuse must be up: `make langfuse-up`, keys in .env):
     uv run --package p07-evals-from-logs python projects/p07-evals-from-logs/export_traces.py
@@ -29,12 +29,13 @@ KEEP_TAGS = {"p06-api", "p07-api", "p06-cli", "p07-cli"}
 
 
 def fetch_root_observations(since: datetime) -> list:
-    """Page through all root observations named "chat" since a date (Langfuse returns max 1000 per page)."""
+    """Page through all root observations since a date (Langfuse returns max 1000 per page)."""
     langfuse = get_client()
     results, cursor = [], None
     while True:
         page = langfuse.api.observations.get_many(
-            name="chat",
+            # Not name="chat": the root observation is named "LangGraph"; "chat" is the
+            # *trace* name (trace_name). We filter on that in main().
             is_root_observation=True,
             from_start_time=since,
             # Field groups to return: io = input/output, metrics = latency, trace_context = tags.
@@ -65,7 +66,11 @@ def to_record(obs) -> dict:
 def main():
     since = datetime.now(timezone.utc) - timedelta(days=DAYS_BACK)
     observations = fetch_root_observations(since)
-    records = [to_record(o) for o in observations if KEEP_TAGS & set(o.tags or [])]
+    records = [
+        to_record(o)
+        for o in observations
+        if o.trace_name == "chat" and KEEP_TAGS & set(o.tags or [])
+    ]
 
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     with open(OUT_PATH, "w") as f:

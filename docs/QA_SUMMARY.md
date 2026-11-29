@@ -546,11 +546,19 @@ Reading it:
 - Dependencies copied from p06's `pyproject.toml` (minus the Docker-only CPU torch source).
 
 ### Part 2: export traces from Langfuse
-- `export_traces.py` reads the last 30 days of root observations named `chat` (one per agent call) and writes `data/local/p07/raw_traces.jsonl` (git-ignored: real user questions can hold private data).
+- `export_traces.py` reads the last 30 days of root observations (one per agent call) whose trace name is `chat` and writes `data/local/p07/raw_traces.jsonl` (git-ignored: real user questions can hold private data).
 - Self-hosted Langfuse v4 runs in "events only" mode: the old `/api/public/traces` endpoint is gone, so we read **observations** (`api.observations.get_many`) and ask for the field groups we need (`io`, `metrics`, `trace_context`).
 - Keeps only traces with our tags (`p06/p07-api`, `p06/p07-cli`).
 
+### Part 2b: practice traffic
+- Our Langfuse had no traces with the `chat` name and p06/p07 tags (only old untagged ones), so `make_traffic.py` sends 30 user-like messages through the agent: claims, questions, typos, repeats, personal data, off-topic, a prompt injection.
+- Each trace gets an extra `synthetic` tag, so practice traffic is never confused with real traffic.
+- `chroma_db/` and `data/local/scifact/` were copied from the p06 worktree (both git-ignored): a new worktree has no local data.
+- Gotcha: the root observation is named `LangGraph`; `chat` is the *trace* name, so filter on `trace_name`.
+- Result: 30 traces exported. Found already: the agent gives a SUPPORT/CONTRADICT verdict even for "hi" and "?".
+
 ## Terminology
+- **Synthetic traffic:** made-up requests sent to test or warm up a system; always label it so it never mixes with real user data.
 - **JSONL:** a file with one JSON object per line. Easy to append to and to read line by line.
 - **Root observation:** the top span of a Langfuse trace; for us it holds the user's input and the agent's final output.
 - **Cursor pagination:** the server returns a page plus a cursor; you send the cursor back to get the next page, until there is none.
