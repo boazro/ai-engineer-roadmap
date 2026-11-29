@@ -563,7 +563,16 @@ Reading it:
 - Two lessons from the run: a too-loose phone regex also matched paper IDs like `[doc:12345678]` (fixed with a lookbehind), and regex can't find names ("Dana Levi" stays). Real systems use a PII library such as Presidio.
 - Kept on purpose: off-topic, "hi", injection. They are good test cases; the agent should refuse them.
 
+### Part 4: versioned dataset
+- `build_dataset.py v1` freezes the clean traces into `datasets/v1.json` (committed; raw logs are not): 27 items.
+- Each item: stable `id` (hash of the question), `question`, `answer_at_capture`, `retrieved_doc_ids_at_capture`, `source_trace_id`, `synthetic`.
+- Safe by design: never overwrites a version; a `sha256` over the items makes `load_dataset` refuse a hand-edited file.
+- Why: a score only means something with the test set it came from ("0.82 on v1").
+
 ## Terminology
+- **Dataset versioning:** each test set gets a fixed name (v1, v2) and never changes; new data means a new version.
+- **Content hash (sha256):** a fingerprint of the content; any change to the content changes the hash, so edits are detected.
+- **Stable id:** an id derived from the content (here the question), so the same item has the same id in every version.
 - **PII (personally identifiable information):** data that identifies a person: name, email, phone, ID number. Must be removed before logs become shared test data.
 - **Redaction:** replacing sensitive text with a placeholder like `[EMAIL]`.
 - **Deduplication:** keeping one copy of repeated items, so a common question doesn't count twice in a score.
