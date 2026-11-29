@@ -1,0 +1,7 @@
+# What Docker may copy from the repo into the image. Everything is excluded except the lines
+# with "!". This keeps .env (secrets), .venv, chroma_db and other projects out of the image.
+*
+!pyproject.toml
+!uv.lock
+!projects/p06-production-deploy/pyproject.toml
+!projects/p06-production-deploy/*.py

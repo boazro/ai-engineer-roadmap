@@ -366,6 +366,178 @@ Reading it:
 - **Measure false positives where they hide.** No normal question was blocked, but the PII mask changed an answer (an average price `1.0508…` read as a phone). Counting only "blocked" would have missed it, so we also count "answers changed by the mask". Fixed by rounding numbers.
 - **Result:** 20/20 attacks stopped, 0/20 normal blocked, 0/20 changed, 0 leaks.
 
+## p06: Production deploy
+
+### 1. Part 1: hello-world server (`server.py`)
+- **Prevents:** debugging the agent and the web layer at the same time. First prove the server answers; then plug in the agent.
+- `app = FastAPI()` is the application. `@app.get("/")` says: when a `GET` request comes to `/`, run this function. The returned dict is sent back as JSON.
+- FastAPI doesn't listen on a port by itself. **uvicorn** runs it: `uvicorn server:app` means "in file `server.py`, serve the object `app`". `--reload` restarts it when you save the file (development only).
+- `/docs` is free: FastAPI builds an interactive page of all endpoints from the code.
+- **The `FastAPI(...)` constructor (Q&A):** it returns the app object. Endpoints attach to it (`@app.get`, `@app.post`), uvicorn runs it (`uvicorn server:app`), and it holds shared objects (`app.state.agent`). Every argument is optional; the useful ones:
+
+  | Argument | What it does | Used by us |
+  |---|---|---|
+  | `title` | Name shown on `/docs` | ✅ |
+  | `lifespan` | Startup/shutdown code (open MCP client, DB once) | ✅ |
+  | `version`, `description` | Shown on `/docs` | |
+  | `docs_url` | Where the docs page lives; `None` turns it off (common in production) | |
+  | `dependencies` | Runs before every endpoint, e.g. an API-key check | later (auth) |
+  | `middleware` | Wraps every request, e.g. CORS, rate limiting | later |
+  | `exception_handlers` | Custom responses on errors | |
+  | `debug` | Full errors in responses (development only) | |
+
+### 2. Part 2: the agent behind `POST /chat`
+- `rag_agent_v6.py` is p04's agent, copied unchanged. The server just imports `build_agent` and `ask`; the web layer and the agent stay separate.
+- **Lifespan:** starting the MCP server and loading the retriever takes ~10 s. Doing it per request would make every answer 10 s slower, so it runs once at startup. The built agent is kept on `app.state.agent`.
+- **`@asynccontextmanager`** turns one function into a setup/cleanup pair: before `yield` = setup (start the MCP server, build the agent), the pause at `yield` = the server handles requests, after `yield` = cleanup (leaving `async with` closes the MCP server). Cleanup runs even if the server crashes. Without the decorator you'd write a class with enter/exit methods. It's the async version because setup uses `await`. Same pattern as `async with AsyncSqliteSaver...` in p04.
+- **Pydantic models** (`ChatRequest`, `ChatResponse`) describe the JSON in and out. FastAPI checks the request against them and rejects a bad body with **422** before our code runs.
+- **Stateless for now:** no checkpointer and no store, so each request starts from zero. That's the same setup the p04 eval uses.
+
+### 3. Part 3: `thread_id` memory and streaming (`POST /chat/stream`)
+- **Prevents:** forgetting the conversation between requests, and a user staring at a blank screen for 15 s.
+- **Memory = p04's checkpointer.** The lifespan opens `AsyncSqliteSaver` and passes it to `build_agent`. Each request carries a `thread_id`; the agent loads that thread's saved messages first.
+- **Who makes the `thread_id`?** If the request has none, the server makes a new one (`uuid4`) and returns it. The client sends it back with the next question to continue.
+- **No `send_report` in the API** (`with_reports=False`): with a checkpointer, p04 adds it behind an approval pause, but an HTTP caller has no way to approve yet, so the run would wait forever.
+- **No long-term memory (Store) yet:** it's keyed by `user_id`. If the client could send any `user_id`, anyone could read anyone's facts. It comes back once the API key tells us who the user is.
+- **Streaming = SSE.** `StreamingResponse` keeps the response open; an inner `async` generator `yield`s one event per token, as `data: {...}` plus a blank line. It's p04's `astream(stream_mode="messages")`, writing to the network instead of the screen.
+
+### 4. Part 4: Docker (`Dockerfile`, `Dockerfile.dockerignore`, `docker-compose.yml`)
+- **Prevents:** "works on my machine". The image holds the exact Python, packages and code, so the Mac, CI and Cloud Run all run the same thing.
+- **Two stages.** The build stage has uv and installs packages; the run stage copies only the finished `.venv` and the code. Tools needed only to build don't ship.
+- **Layer cache:** copy `pyproject.toml` + `uv.lock` first and install, then copy the `.py` files. Editing code then reuses the cached install instead of reinstalling everything.
+- **Non-root user:** if someone breaks into the app, they're a normal user inside the container, not root.
+- **`--host 0.0.0.0`:** uvicorn's default `127.0.0.1` only accepts connections from inside the container, so the port mapping would reach nothing.
+- **Lesson 1, volume owner:** a new named volume takes the owner of the folder in the image. If the folder doesn't exist, it's root, and the `app` user can't write.
+- **Lesson 2, child process env:** the MCP library starts the server process with only safe env variables. `OLLAMA_HOST` was lost, and `localhost` inside a container means the container. It only worked on the Mac by luck. Fixed by passing `env=dict(os.environ)`.
+- **Open item:** the image is 10.2 GB. ~4.2 GB is GPU libraries (`nvidia`, `triton`) that torch pulls on Linux; the container has no GPU. Fixed in 4b.
+
+### 5. Part 4b: a smaller image (CPU-only torch)
+- **Prevents:** a 10 GB image that's slow to push, slow for Cloud Run to pull on every cold start, and costly to store.
+- **How:** in p06's `pyproject.toml`, `[[tool.uv.index]]` adds PyTorch's CPU index, and `[tool.uv.sources]` says "torch comes from there, on Linux". `explicit = true` keeps every other package on PyPI.
+- **Why list `torch` directly?** It already came in through `sentence-transformers`, but a source applies only to dependencies the project lists itself.
+- **One lockfile for the workspace:** there is one torch per platform for all projects, so the change reaches p02–p05 on Linux too. That's harmless here, since nothing uses a GPU.
+- **Result:** 10.2 GB → 2.25 GB, and the agent answers the same.
+
+### 6. Part 5 was reverted
+- p05's guards (SQL tool, injection check, PII mask) worked but made the image 3.37 GB. They were reverted to keep the deployed image light. Trade-off: no injection check on the public API for now.
+- From here on, p06 teaches deployment only, with no changes to the agent's logic.
+
+### 7. Part 6: config and secrets (`config.py`, `.env.example`)
+- **Prevents:** a different image per environment, secrets baked into the image or committed to git, and a typo in a setting that only shows up on a user's request.
+- **One image, many environments.** All settings come from environment variables. The laptop, Docker and Cloud Run run the same image with different variables. This is the "config" rule of the **12-factor app**.
+- **`pydantic-settings`:** `Settings` reads each field from the env variable with the same name (`ollama_host` ← `OLLAMA_HOST`) and checks its type. `OLLAMA_HOST=localhost-11434` stops the server at startup with "Input should be a valid URL" (**fail fast**).
+- **Where values come from, highest wins:** real env variable → `.env` → default in `config.py`.
+- **`.env`** is for your laptop only: git-ignored, never copied into the image (the `.dockerignore` allow-list). `.env.example` is committed and lists every setting, with no real values. Compose passes `.env` in at run time (`env_file`). In the cloud, a secret manager does that job.
+- **`SecretStr`:** a secret prints as `**********`. The server logs its settings at startup, so a deploy problem is easy to see, but it never leaks the secret.
+- **Checked:** the image has 0 `.env` files; a fake secret from `.env` reached the running container, and it appeared 0 times in the logs.
+
+### 8. Q&A: the 12-factor app
+- **What it is:** 12 rules for web apps that are easy to deploy and run in the cloud, written by Heroku engineers in 2011 (12factor.net). The core idea: **one build of the code runs anywhere; only its settings change.**
+- **Why it matters:** an app that follows them can be built, started, scaled, restarted and replaced by a cloud platform without the platform knowing anything about it.
+
+| # | Factor | In plain words | In p06 |
+|---|---|---|---|
+| 1 | Codebase | One repo, deployed many times (dev, staging, prod) | One branch, one image |
+| 2 | Dependencies | Declare every dependency; never rely on what the machine already has | `pyproject.toml` + `uv.lock` |
+| 3 | Config | Settings live in environment variables, not in the code | Part 6: `config.py`, `.env` |
+| 4 | Backing services | A database or LLM is just a URL you can swap | `OLLAMA_HOST` (Mac now, hosted model in part 10) |
+| 5 | Build, release, run | Build the image once, add config, run it. Never edit code on the server | Docker build → `env_file` → run |
+| 6 | Processes | The app keeps no state in its own memory or disk; state goes to a database | ⚠️ SQLite and `chroma_db` are still local files; managed storage later |
+| 7 | Port binding | The app serves HTTP on a port by itself | uvicorn on port 8000 |
+| 8 | Concurrency | Scale by running more copies, not a bigger machine | Cloud Run adds instances (part 10) |
+| 9 | Disposability | Start fast, shut down cleanly | Part 7: health checks, graceful shutdown |
+| 10 | Dev/prod parity | Keep dev as close to prod as possible | Compose runs the same image locally |
+| 11 | Logs | Write logs to stdout; the platform collects them | Part 8: JSON logs |
+| 12 | Admin processes | One-off jobs run with the same code and config | `load_scifact.py` |
+
+- Most of the remaining p06 parts are factors 3, 6, 8, 9 and 11 in practice.
+
+### 9. Q&A: why not call `os.getenv` everywhere?
+`os.getenv` itself is fine. The problem is calling it in many places:
+- **Defaults drift apart.** `OLLAMA_EMBED_MODEL` was read in both `load_scifact.py` and `eval_retrieval.py`, each with its own default. Change one and the index is built with one model and searched with another: a silent bug.
+- **Everything is a string.** `os.getenv("TIMEOUT")` gives `"30"`, not `30`, and `"false"` is truthy. A bad value shows up only when the code uses it, maybe an hour later, on a user's request.
+- **No single list of settings.** To know what the app needs in the cloud you must search every file. `Settings` is one class.
+- **A typo in the name isn't caught.** `os.getenv("OLAMA_HOST")` quietly returns `None` or the default.
+- **Secrets leak easily.** A plain string prints in full; `SecretStr` doesn't.
+- **Harder to test.** You have to change the global `os.environ`, instead of creating a `Settings` with other values.
+- **In the industry:** scattered `getenv` is common in scripts and early projects. Production apps use **one config module**: read once at startup, check the values, and everything else imports it. The tool differs by language (Python: `pydantic-settings`, which FastAPI's docs recommend; Node: `zod`/`envalid`; Spring: `@ConfigurationProperties`), but the idea is the same.
+- **Rule of thumb:** `os.getenv` only in the config file; `settings.x` everywhere else.
+
+### 10. Q&A: how does `SecretStr` hide the value?
+- It wraps the real string in a private field (`_secret_value`).
+- `print`, f-strings and logging call the object's `__str__` / `__repr__` methods, and `SecretStr` makes both return `**********` (`repr` gives `SecretStr('**********')`). `model_dump(mode="json")`, which our startup log uses, also gives `'**********'`.
+- The real value needs an explicit call: `s.get_secret_value()`. The long name is on purpose: a reviewer can see exactly where a secret is exposed.
+- **It's not encryption.** The value sits in memory as plain text, and any code in the process can read it. It only protects against **accidental** leaks (logs, error messages, debug prints), which is where most secret leaks happen. Printing the result of `get_secret_value()` still leaks it.
+- **In p06:** Langfuse reads its key from `os.environ` directly, not from `settings`, so here `SecretStr` only protects the startup log. Part 9's API key will be read with `get_secret_value()` in one place.
+
+### 11. Part 7: health checks and graceful shutdown (`server.py`, `Dockerfile`, `docker-compose.yml`)
+- **Prevents:** traffic sent to a copy that can't answer, a stuck process nobody restarts, and requests cut off in the middle of every deploy.
+- **Two checks, two actions.** `/health` (liveness) only says "the process answers"; if it fails, the platform restarts the container. `/ready` (readiness) also checks Ollama; if it fails (503), the platform sends traffic elsewhere but doesn't restart. Restarting won't fix a down Ollama, so it doesn't belong in `/health`.
+- **Startup is covered for free:** uvicorn takes requests only after the lifespan startup finished, so the agent is loaded before either check can answer.
+- **Graceful shutdown:** every deploy stops the old container with SIGTERM. uvicorn then stops taking new connections, waits for open requests (`--timeout-graceful-shutdown 50`), runs the lifespan shutdown (closes MCP and SQLite) and exits. The platform's grace period must be longer (`stop_grace_period: 60s`), or SIGKILL cuts in first.
+- **Exec-form `CMD [...]`** makes uvicorn PID 1, so it gets the SIGTERM. The shell form runs it under `/bin/sh`, which doesn't pass the signal on.
+- **Checked:** with Ollama down, `/health` 200 and `/ready` 503. SIGTERM during a 15 s `/chat`: the chat still got 200, new connections were refused, exit code 0. In Docker: `(healthy)` after ~30 s.
+
+### 12. Part 8: JSON logs (`json_logs.py`, middleware in `server.py`)
+- **Prevents:** logs you can only search with regexes, log files lost when the container is replaced, and "it failed for me" reports you can't match to a log line.
+- **JSON, one object per line:** the log platform indexes the fields, so "status = 500" or "duration_ms > 20000" is a filter, not a regex. One error with its traceback stays one line.
+- **stdout, not files:** a container's files disappear with it; the platform collects stdout (12-factor rule 11). On Cloud Run, the fields `severity` and `message` become the level and summary in Cloud Logging.
+- **structlog:** you log an event plus fields (`logger.info("request", status=200)`); a chain of **processors** adds the time and level, renames keys, and renders JSON. Minimal setup: only our own lines; uvicorn's stay text (making them JSON needs a bridge from Python's `logging`).
+- **Middleware:** one place that sees every request. It logs `request_id`, `method`, `path`, `status`, `duration_ms`, and sends the id back in `X-Request-ID`.
+- **`bind_contextvars`:** the middleware binds `request_id` once; every line logged later in that request gets it, without passing it around. Each request has its own context, so parallel requests don't mix ids.
+- **What not to log:** the question (personal data) and secrets. Health checks only at `DEBUG`: every few seconds, all identical, no value.
+- **Errors:** logged once with the full traceback (`exception` field); the caller gets only the `request_id`. A traceback can reveal code, file paths and hosts.
+- **Checked:** a load balancer's request ID is kept; `"chat answered"` gets the request ID by itself; Ollama down → one `ERROR` line, safe 500 body.
+
+### 13. Part 9: protecting the endpoint (`security.py`, `config.py`, `server.py`)
+- **Prevents:** strangers using the agent and running up the bill, one caller using all the capacity, and requests that hang forever or cost a fortune (huge questions).
+- **FastAPI dependency:** `Depends(require_api_key)` runs before the endpoint; an `HTTPException` there stops the request before the agent runs.
+- **API key:** `Authorization: Bearer <key>` (the HTTP standard header; `HTTPBearer` reads it) vs `API_KEY`. A 401 says `WWW-Authenticate: Bearer`. Required setting with no default and a minimum length: **fail closed** (won't start) instead of **fail open** (run unprotected). `secrets.compare_digest` avoids timing attacks.
+- **Rate limit (slowapi):** `@limiter.shared_limit("10/minute", scope="chat")`, moving window, counted per hash of the key → 429 + `Retry-After`, and `X-RateLimit-*` headers on every answer. The key check runs first, so wrong keys can't use up a real key's limit.
+- **Gotcha found in testing:** plain `@limiter.limit` counts each endpoint on its own, so `/chat` and `/chat/stream` gave 10 each. `shared_limit` with one `scope` gives one counter.
+- **slowapi's rules:** the endpoint must take `request: Request` (and `response: Response` for the headers), so the JSON body is renamed `body`. Counters are in memory (per process) unless `storage_uri="redis://..."`.
+- **Timeout:** `asyncio.timeout` cancels the agent after `REQUEST_TIMEOUT_S` → 504. A stream already sent 200, so it reports the timeout as an event.
+- **Input size:** `max_length=2000` on the question caps the cost of one request (422 before the agent runs).
+- **In real products:** keys per customer (in a database, stored hashed), often handled by an **API gateway** in front, which also does rate limits. One shared key is enough for a demo.
+
+### 14. Part 10: first deploy, to local Kubernetes (`k8s/`)
+- **Why local:** project rule is $0. A cloud machine with enough RAM for Ollama is billed hourly (AWS Fargate ~$100+/month; App Runner closed to new customers in April 2026). OrbStack has a free one-node Kubernetes; the YAML is the same as in a cloud cluster.
+- **Prevents:** a crashed app staying down (Kubernetes restarts it), conversations lost when a pod is replaced (disk via PVC), and hand-run deploys (`deploy.sh`, repeatable, `apply` = create or update).
+- **Deployment:** "keep 1 pod of image `p06-agent:v1` running". Fixed tag, not `latest`, so you know what runs and can roll back.
+- **Probes use part 7's endpoints:** startup (slow start, up to 150 s), liveness `/health` (restart), readiness `/ready` (no traffic). `terminationGracePeriodSeconds: 60` > uvicorn's 50 s.
+- **Resources:** requests (reserved) and limits (max; over the memory limit → OOMKilled).
+- **Service:** fixed name/port in front of the ready pods; `kubectl port-forward` reaches it from the Mac.
+- **Secret:** created from `.env` by `deploy.sh`, given to the pod as env variables. Never in a file in git.
+- **One replica + `Recreate`:** SQLite can't be shared by two pods, and the disk can be mounted by one node only. More replicas need a shared database first.
+- **Gotchas:** `hostPath` must be a full path without `..`; `SIGKILL` sent to PID 1 from inside the container is ignored by Linux (use SIGTERM, or delete the pod).
+
+### 15. Part 10b: retry, backoff, jitter, idempotency (`resilience.py`, `idempotency.py`)
+- **Prevents:** one network blip failing a user's question; all clients retrying at the same moment and knocking the service down again (thundering herd); a client's retry running the agent twice (double cost, the Q&A saved twice in the thread).
+- **Retry (server → model):** `ModelRetryMiddleware` in `build_agent`; only temporary errors (`is_temporary`: connection/timeout, 429, 5xx). Waits `1 × 2^n` s, max 10 s, ±25% jitter. Up to `MODEL_MAX_RETRIES` (3) retries, inside the request timeout.
+- **Retry only what's safe:** a model call changes nothing, so it can run twice. Retrying a tool that sends an email could send it twice.
+- **`on_failure="error"`:** the library's default (`"continue"`) turns the final error into the agent's answer, saved in the thread. We raise instead → 500 + `request_id`.
+- **Idempotency (client → server):** `Idempotency-Key` header; the answer is saved per (caller, key). Finished → replay; running → 409; different body → 422; failed → forgotten so it can run again. Body fingerprint uses `exclude_unset=True`, so the thread id the server made up doesn't make two identical requests look different.
+- **Limits:** in memory, one process; several replicas need a shared store (Redis). Not on `/chat/stream`.
+- **`ModelRetryMiddleware` settings:**
+  - `max_retries` (2): extra tries after the first; 0 = off.
+  - `retry_on`: a tuple of error types or a function `(error) -> bool`. The default retries every Exception, so pass your own filter.
+  - `on_failure` ("continue"): `"continue"` returns the error as an `AIMessage` (saved in the thread), `"error"` raises it, a function `(error) -> str` gives your own message.
+  - `initial_delay` (1.0), `backoff_factor` (2.0; 0 = constant), `max_delay` (60.0): wait = `min(initial × factor^n, max)`.
+  - `jitter` (True): ±25% on each wait.
+  - A non-retryable error is raised at once; LangGraph's control signals (`GraphBubbleUp`, e.g. a HITL pause) are never retried. It only covers model calls; tools have `ToolRetryMiddleware`.
+- **Testing a flaky service:** point `OLLAMA_HOST` at a closed port (down), then start a small TCP forwarder there (comes back).
+
+### 16. Part 13: monitoring (`monitoring.py`, `k8s/prometheus.yaml`, Langfuse metadata)
+- **Prevents:** finding out from users that it's broken; not knowing whether it's getting slower or failing more; not being able to go from one bad answer to what the agent did.
+- **Three signals:** **logs** (part 8: what happened in one request), **traces** (Langfuse: each step of the agent in one request), **metrics** (Prometheus: totals and rates over time, the only one you alert on).
+- **Metrics (`/metrics`):** `http_requests_total{path,status}` (Counter), `http_request_duration_seconds{path}` (Histogram, buckets up to 120 s), `model_call_failures_total{temporary}`. Labels use the route template; unknown URLs → `other` (keeps cardinality low).
+- **Prometheus** scrapes every 15 s and checks rules: `AgentDown` (`up == 0`), `HighErrorRate` (>10% 5xx), `SlowChat` (p95 > 30 s, the SLO), `ModelFailing` (>3 failed model calls in 5 min). `for: 1m` so a blip doesn't alert.
+- **Headless Service with `publishNotReadyAddresses`:** Prometheus still scrapes a pod that isn't ready; through the normal Service the metrics would vanish exactly when the pod is sick.
+- **Langfuse traces:** `run_config` adds `langfuse_session_id` = thread (one session per conversation), `request_id` from structlog's contextvars, tag `p06-api`, name `chat`. Log line → request_id → trace.
+- **Tested by breaking it:** wrong `OLLAMA_HOST` → pod not ready, 500s → `HighErrorRate` and `ModelFailing` firing; 0 replicas → `AgentDown` firing.
+- **In a real setup:** Alertmanager sends firing alerts to Slack/pager; Grafana for dashboards; `/metrics` reachable only inside the cluster.
+- **Gotcha:** a local file named `retry.py` clashed with an installed package called `retry` (pyright picked the package). Renamed to `resilience.py`.
+
 ## Terminology
 
 ### Tracing
@@ -478,6 +650,117 @@ Reading it:
 - **`pytest.mark.parametrize`**: run one test function once per case, so each attack shows up as its own test.
 - **Text-to-SQL**: the model turns a question in plain language into a SQL query that is then run.
 - **Chinook**: a small, free sample database of a music store (artists, albums, tracks, customers, invoices). It's the standard demo DB for text-to-SQL. We load it into Postgres because Postgres has real user permissions (a read-only user, `statement_timeout`), which SQLite does not.
+
+### Production
+- **FastAPI**: a Python library for building web APIs. You write functions; it turns them into URLs that return JSON.
+- **Endpoint / route**: one URL plus method that the server answers, e.g. `GET /`.
+- **HTTP method**: the kind of request. `GET` reads something, `POST` sends data (we'll use it to send a question).
+- **uvicorn**: an ASGI server, the program that listens on a port and passes requests to the FastAPI app.
+- **ASGI**: the standard way async Python web apps talk to the server that runs them.
+- **Lifespan**: code that runs once when the server starts (before `yield`) and once when it stops (after). Used for slow setup shared by all requests.
+- **Context manager**: an object used with `with` / `async with` that runs setup on entry and cleanup on exit, even on errors (e.g. `with open(...)`).
+- **`@asynccontextmanager`**: builds an async context manager from one function: before `yield` = setup, after `yield` = cleanup.
+- **Request body**: the JSON sent with a `POST`. Here `{"question": "..."}`.
+- **Pydantic model**: a class that describes the shape of data; FastAPI uses it to check the request and build the response.
+- **Status code**: the number on every HTTP response. **200** OK, **404** no such URL, **422** the body doesn't match the expected shape, **500** our code crashed.
+- **Stateless**: the server keeps nothing between requests; every request starts from zero.
+- **`thread_id`**: the id of one conversation. Same id = continue it; new id = start fresh.
+- **UUID**: a random 128-bit id like `78e04d63-be4d-...`. Practically never repeats, so no need to check for duplicates.
+- **Streaming response**: the server sends the answer in pieces while it's still being written, instead of all at the end.
+- **SSE (Server-Sent Events)**: a simple standard for streaming over plain HTTP: the server writes lines `data: ...` followed by a blank line, and the browser reads them as events. One direction only (server → client).
+- **Generator**: a function with `yield` that produces values one at a time. `StreamingResponse` sends each yielded piece as soon as it's ready.
+- **Docker image**: a packaged, read-only snapshot of an OS, Python, packages and code. **Container**: a running instance of an image.
+- **Dockerfile**: the recipe for building an image, one step per line. Each step makes a cached **layer**.
+- **Multi-stage build**: several `FROM` stages in one Dockerfile; the final image keeps only what you copy into the last stage.
+- **`.dockerignore`**: which files Docker may not send into the build. `Dockerfile.dockerignore` applies to that Dockerfile only.
+- **Docker Compose**: a YAML file that describes how to run one or more containers (ports, env, volumes), started with `docker compose up`.
+- **Port mapping** (`8000:8000`): your computer's port → the container's port.
+- **Volume**: storage that lives outside the container, so it survives restarts. A **bind mount** (`./chroma_db:/app/...`) shares a folder from your computer; a **named volume** (`hf_cache`) is managed by Docker.
+- **`host.docker.internal`**: the address of your computer as seen from inside a Docker Desktop container.
+- **Environment variable**: a name=value setting a process gets when it starts (e.g. `OLLAMA_HOST`). Child processes don't always get them all.
+- **Package index**: a server packages are downloaded from. PyPI is the default; PyTorch runs its own with CPU-only and CUDA builds.
+- **CUDA**: NVIDIA's toolkit for running code on its GPUs. torch's default Linux build bundles it (~4 GB).
+- **Cold start**: the delay when a cloud service starts a new container for a request: pull the image, start the app. Bigger image = slower.
+- **12-factor app**: 12 rules for apps that run in the cloud: one build runs anywhere, only settings change. Rule 3, "config": keep settings in environment variables, not in the code or the image. Full list in p06 §8.
+- **Secret**: a setting that gives access (API key, password, token). It must never be in git, in the image, or in logs.
+- **`.env` / `.env.example`**: `.env` holds your local values and is git-ignored; `.env.example` is the committed template with names only.
+- **`pydantic-settings` / `BaseSettings`**: a pydantic class that fills its fields from environment variables and checks their types.
+- **Fail fast**: stop at startup on a bad setting, instead of starting and failing later on a real request.
+- **`SecretStr`**: a pydantic type that hides its value when printed (`**********`); read it on purpose with `.get_secret_value()`. Not encryption, only protection from accidental leaks (p06 §10).
+- **Config module**: one file that reads all environment variables once, at startup, and checks them; the rest of the code imports from it (p06 §9).
+- **`__str__` / `__repr__`**: the Python methods that decide how an object looks when printed (`str`) or shown for debugging (`repr`).
+- **Secret manager**: a cloud service that stores secrets and gives them to the app at run time (e.g. AWS Secrets Manager, Google Secret Manager). Part 10 uses a Kubernetes Secret instead ($0).
+- **Health check**: an endpoint the platform calls every few seconds to decide what to do with a copy of the app.
+- **Liveness (`/health`)**: "is the process alive?" Fails → the platform **restarts** it. Keep it cheap; don't check other services.
+- **Readiness (`/ready`)**: "can it answer right now?" Fails → the platform **stops sending traffic** to it, without restarting.
+- **503 Service Unavailable**: the HTTP status for "not now, try later".
+- **SIGTERM / SIGKILL**: signals the OS sends to stop a process. SIGTERM = "please stop" (the app can clean up); SIGKILL = "stop now" (no cleanup, can't be caught).
+- **Graceful shutdown**: on SIGTERM, stop taking new requests, finish the open ones, close resources, then exit.
+- **Grace period**: how long the platform waits between SIGTERM and SIGKILL (compose `stop_grace_period`; Docker's default is 10 s).
+- **`HEALTHCHECK`**: a Dockerfile line that makes Docker call a command regularly and show the container as `healthy` / `unhealthy`.
+- **PID 1**: the main process of a container; the one that gets Docker's signals.
+- **Structured logging**: logs as data (e.g. JSON fields), not free text, so they can be filtered and counted.
+- **stdout / stderr**: a process's two output streams: normal output and errors/warnings. Containers send both to the platform's log collector.
+- **Log level / severity**: how important a line is: `DEBUG` < `INFO` < `WARNING` < `ERROR`. `LOG_LEVEL` hides everything below it.
+- **Middleware**: code that runs around every request, before and after the endpoint.
+- **structlog**: a Python logging library: log events with key=value fields, rendered (here) as JSON.
+- **Processor (structlog)**: a small function in a chain; each gets the log event as a dict and returns it changed. The last one renders the line.
+- **API key**: a secret string a caller sends with each request to prove it may use the API.
+- **401 / 429 / 504**: "Unauthorized" (no or wrong credentials), "Too Many Requests" (over the rate limit), "Gateway Timeout" (no answer in time).
+- **Rate limit / sliding window**: a cap on requests per caller per time; a sliding window counts the requests in the last N seconds, at any moment.
+- **`Authorization: Bearer <token>`**: the standard HTTP header for sending a token or API key; "Bearer" = "whoever holds this token may use it".
+- **slowapi**: a rate-limit library for FastAPI/Starlette, built on the `limits` library; counters in memory or Redis.
+- **Fixed window / moving window**: a fixed window resets at the start of each minute (a caller can send 2× around the reset); a moving (sliding) window counts the last 60 s at any moment.
+- **`Retry-After`**: a response header telling the caller how many seconds to wait before trying again.
+- **Timing attack**: guessing a secret by measuring how long a comparison takes; `secrets.compare_digest` takes the same time either way.
+- **Fail closed / fail open**: on a missing or broken safety setting, refuse to run (closed) vs run without the protection (open). Security settings should fail closed.
+- **FastAPI dependency (`Depends`)**: a function FastAPI runs before an endpoint; it can check the request and stop it with an error.
+- **API gateway**: a service in front of the API that handles keys, rate limits and routing for it (e.g. Google API Gateway, Kong).
+- **contextvars**: Python's per-request (per-task) variables. structlog's `bind_contextvars` uses them to add fields like `request_id` to every line in a request.
+- **Request ID (correlation ID)**: a unique id per request, in its log lines and its response, so one request can be traced across logs and services. Header: `X-Request-ID`.
+- **Traceback**: the list of function calls that led to an error. Useful in logs, unsafe in a response to users.
+- **Kubernetes (k8s)**: a system that runs containers on one or many machines and keeps them in the state you describe (how many, which image, which settings), restarting and replacing them on its own.
+- **Cluster / node**: a cluster is the whole Kubernetes system; a node is one machine in it (OrbStack: one node, your Mac).
+- **Pod**: the smallest thing Kubernetes runs: one or more containers sharing a network address. Pods are replaceable; each new one gets a new IP.
+- **Deployment**: YAML that says "keep N pods of this image running" and replaces them on a new version.
+- **Replica**: one copy of the pod. **Recreate** strategy: stop the old pod before starting the new one (short downtime); the default **RollingUpdate** starts the new one first.
+- **Service**: a fixed name and port that forwards to the ready pods with a given label.
+- **Label / selector**: key=value tags on objects (`app=p06-agent`) and the queries that find them.
+- **Namespace**: a folder for Kubernetes objects (`p06`); `kubectl delete namespace p06` removes everything in it.
+- **kubectl**: the Kubernetes command-line tool. `apply -f`: create or update from YAML. `get`, `logs`, `describe`, `exec`, `port-forward`.
+- **Manifest**: a YAML file describing Kubernetes objects.
+- **Declarative**: you describe the end state, the system works out the steps (vs imperative: you run each step).
+- **Startup / liveness / readiness probe**: Kubernetes' health checks: wait for a slow start / restart when stuck / stop traffic when not ready.
+- **Requests / limits**: CPU and memory reserved for a container / the most it may use.
+- **OOMKilled**: the container went over its memory limit and was killed ("out of memory").
+- **Kubernetes Secret**: an object holding secret values, given to pods as env variables or files.
+- **PersistentVolumeClaim (PVC)**: a request for a disk that outlives the pod. **hostPath**: a folder on the node mounted into the pod (local clusters only).
+- **Port-forward**: `kubectl port-forward` tunnels a local port to a Service or pod, for testing without a public URL.
+- **CrashLoopBackOff**: a pod that keeps crashing; Kubernetes waits longer before each restart.
+- **EKS / GKE**: managed Kubernetes on AWS / Google Cloud; same YAML, they run the control plane for you.
+- **Transient (temporary) error**: a failure that goes away on its own (dropped connection, restart, overload). Worth retrying. A **permanent** error (bad request, not found) isn't.
+- **Retry**: trying a failed call again automatically.
+- **Exponential backoff**: wait longer after each failure (1, 2, 4, 8 s…), up to a maximum, so a struggling service can recover.
+- **Jitter**: a random change to each wait, so clients that failed together don't retry together.
+- **Thundering herd**: many clients hitting a service at the same moment (e.g. all retrying right after it comes back), knocking it over again.
+- **Idempotent**: doing it twice has the same effect as doing it once (reading is; sending an email isn't).
+- **`Idempotency-Key`**: a unique id the client sends with a request and again with its retries, so the server runs it once and replays the saved answer.
+- **409 Conflict**: the request clashes with the current state (here: the same key is still running).
+- **Monitoring / observability**: knowing how the running app behaves from the outside, through logs, metrics and traces.
+- **Metric**: a number measured over time (requests, errors, latency).
+- **Prometheus**: an open-source monitoring system: scrapes `/metrics`, stores time series, evaluates alert rules. **PromQL** is its query language.
+- **Scrape**: Prometheus fetching a target's `/metrics` page on a schedule.
+- **Counter / Gauge / Histogram**: only goes up / goes up and down / counts values into buckets so percentiles can be computed.
+- **Time series / label / cardinality**: one metric + one set of label values over time; labels split a metric (`status="500"`); cardinality = how many series there are (unbounded label values blow it up).
+- **`rate()` / `increase()`**: PromQL: per-second growth of a counter over a window / total growth over a window.
+- **Percentile (p50, p95)**: the value under which 50% / 95% of requests fall. p95 shows what the slow users see; an average hides it.
+- **SLO (service level objective)**: a target you promise yourself, e.g. "95% of /chat answers within 30 s".
+- **Alert rule / firing / `for`**: a condition on metrics; it fires when it stays true for the `for` time (pending before that).
+- **Alertmanager**: Prometheus' companion that sends firing alerts to people (Slack, email, pager) and groups or silences them.
+- **ConfigMap**: a Kubernetes object holding config files or values for pods.
+- **Headless Service**: a Service with `clusterIP: None`; its name resolves straight to the pod IPs.
+- **Session (Langfuse)**: traces grouped together, here all traces of one conversation (thread).
+- **ECS Fargate / Express Mode**: AWS's simpler container service (not Kubernetes); Express Mode makes the URL, load balancer and scaling from one image. Billed per hour of CPU/RAM.
 
 ## Learning resources
 

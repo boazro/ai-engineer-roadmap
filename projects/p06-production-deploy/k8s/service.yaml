@@ -1,0 +1,14 @@
+# Part 10: a stable address for the app.
+# Pods come and go, and each new pod gets a new IP. A Service is a fixed name and port
+# ("p06-agent:80") that forwards to whichever pods have the label app=p06-agent and are
+# Ready (their readiness probe passes). A pod that isn't ready gets no traffic.
+apiVersion: v1
+kind: Service
+metadata:
+  name: p06-agent
+spec:
+  selector:
+    app: p06-agent
+  ports:
+    - port: 80          # the Service's port
+      targetPort: 8000  # uvicorn's port inside the container

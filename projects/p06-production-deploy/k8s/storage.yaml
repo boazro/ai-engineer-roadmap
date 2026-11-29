@@ -1,0 +1,16 @@
+# Part 10: a disk that outlives the pod.
+# A container's own files are lost when Kubernetes replaces the pod (crash, new version,
+# node restart). A PersistentVolumeClaim asks the cluster for a disk that stays.
+# We keep two things on it:
+# - checkpoints.sqlite: conversation memory, so threads survive a restart.
+# - the reranker model cache, so a new pod doesn't download it again.
+# In a real cloud this would be a managed database instead (see README).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: p06-data
+spec:
+  accessModes: [ReadWriteOnce]  # one node can mount it: fine with our single replica
+  resources:
+    requests:
+      storage: 2Gi

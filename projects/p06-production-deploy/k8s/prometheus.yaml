@@ -1,0 +1,122 @@
+# Part 13: Prometheus, the monitoring system: fetches /metrics every 15 s, keeps the numbers
+# over time, and checks the alert rules below. UI: kubectl -n p06 port-forward svc/prometheus 9091:9090 (9090 is often taken)
+# (Status -> Targets: is p06-agent being scraped; Alerts: which rules are firing).
+# In a real setup an Alertmanager would send firing alerts to Slack, email or a pager.
+
+# --- 1. A second Service, only for monitoring ---------------------------------------------------
+# The normal Service (service.yaml) drops a pod that isn't ready. That's right for traffic, but
+# monitoring must still see a sick pod, or the metrics vanish exactly when you need them.
+# publishNotReadyAddresses: list the pod even when not ready. clusterIP: None ("headless"):
+# the name resolves straight to the pod's IP.
+apiVersion: v1
+kind: Service
+metadata:
+  name: p06-agent-metrics
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: p06-agent
+  ports:
+    - port: 8000
+---
+# --- 2. Prometheus' settings and alert rules ------------------------------------------------------
+# A ConfigMap holds files for a pod; they're mounted as /etc/prometheus/*.yml below.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s      # fetch /metrics this often
+      evaluation_interval: 15s  # check the alert rules this often
+    rule_files: [/etc/prometheus/alerts.yml]
+    scrape_configs:
+      - job_name: p06-agent
+        static_configs:
+          - targets: ["p06-agent-metrics:8000"]
+
+  # Each rule: a PromQL expression; when it's true for the whole "for" time, the alert fires.
+  # "for" avoids alerts on a single blip. Short here (1m) so you can see them fire; real
+  # setups use 5-15 min. Thresholds are for this demo's traffic.
+  alerts.yml: |
+    groups:
+      - name: p06-agent
+        rules:
+          # up = 1 when Prometheus could fetch /metrics, 0 when it couldn't. 0 = down.
+          - alert: AgentDown
+            expr: up{job="p06-agent"} == 0
+            for: 1m
+            annotations:
+              summary: "p06 agent is down: Prometheus can't reach /metrics"
+
+          # Share of requests that answered 5xx in the last 5 minutes, above 10%.
+          - alert: HighErrorRate
+            expr: |
+              sum(rate(http_requests_total{status=~"5.."}[5m]))
+                / sum(rate(http_requests_total[5m])) > 0.10
+            for: 1m
+            annotations:
+              summary: "More than 10% of requests fail with 5xx"
+
+          # 95% of /chat answers should come within 30 s (our target, the "SLO").
+          - alert: SlowChat
+            expr: |
+              histogram_quantile(0.95,
+                sum by (le) (rate(http_request_duration_seconds_bucket{path="/chat"}[5m]))) > 30
+            for: 1m
+            annotations:
+              summary: "/chat p95 is above 30 s"
+
+          # The model keeps failing (Ollama down or overloaded). Retries hide single failures
+          # from users, so this is often the first sign of trouble.
+          - alert: ModelFailing
+            expr: increase(model_call_failures_total[5m]) > 3
+            for: 1m
+            annotations:
+              summary: "More than 3 failed model calls in 5 min"
+---
+# --- 3. Prometheus itself ----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.5.0  # fixed version, free image from Docker Hub
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.retention.time=2d  # keep 2 days of numbers (in the pod; lost on restart)
+          ports:
+            - containerPort: 9090
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+spec:
+  selector:
+    app: prometheus
+  ports:
+    - port: 9090
