@@ -12,6 +12,8 @@ Part 8: logs are JSON lines on stdout (structlog, json_logs.py); one line per re
 Part 9: /chat and /chat/stream need an API key ("Authorization: Bearer <key>"), are
         rate-limited per key (slowapi, security.py), cap the question's length, and give up
         after REQUEST_TIMEOUT_S.
+Part 10b: failed model calls are retried with backoff and jitter (retry.py); /chat accepts an
+        Idempotency-Key header, so a client's retry doesn't run the question twice.
 
 Run and try: see "Run" in README.md.
 """
@@ -24,6 +26,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 import httpx
+import idempotency
 import structlog
 from config import settings
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -34,7 +37,7 @@ from mcp import Client
 from mcp_tools import load_tools
 from pydantic import BaseModel, Field
 from rag_agent_v6 import MCP_SERVER, ask, build_agent, run_config
-from security import RATE_LIMIT, limiter, require_api_key
+from security import RATE_LIMIT, caller_id, limiter, require_api_key
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
@@ -182,18 +185,46 @@ async def ready():
 # /, /health and /ready stay open: the platform calls them without a key.
 # Timeout: if the agent is still working after REQUEST_TIMEOUT_S, it's stopped and the caller
 # gets 504 ("Gateway Timeout"), instead of waiting forever while the request holds a worker.
+#
+# Part 10b: optional "Idempotency-Key" header (idempotency.py). Keys are kept per caller, so
+# one caller can never get another caller's saved answer. The fingerprint is the body as the
+# client sent it (exclude_unset: without the thread_id the server made up, which is new on
+# every request). A run that fails is forgotten, so the client's retry really runs again.
 @app.post("/chat", dependencies=[Depends(require_api_key)])
 @limiter.shared_limit(RATE_LIMIT, scope="chat")
 async def chat(request: Request, response: Response, body: ChatRequest) -> ChatResponse:
+    key = request.headers.get("Idempotency-Key")
+    if key:
+        key = f"{caller_id(request)}:{key[:100]}"
+        body_fingerprint = idempotency.fingerprint(body.model_dump_json(exclude_unset=True))
+        saved = idempotency.get(key)
+        if saved and saved.fingerprint != body_fingerprint:
+            raise HTTPException(422, "Idempotency-Key was already used for a different request")
+        if saved and saved.response is None:
+            raise HTTPException(409, "a request with this Idempotency-Key is still running")
+        if saved:
+            logger.info("chat replayed", thread_id=saved.response["thread_id"])
+            response.headers["Idempotent-Replayed"] = "true"
+            return ChatResponse(**saved.response)
+        idempotency.start(key, body_fingerprint)
     try:
         async with asyncio.timeout(settings.request_timeout_s):
             answer = await ask(app.state.agent, body.question, thread_id=body.thread_id)
     except TimeoutError:
+        if key:
+            idempotency.forget(key)
         logger.warning("chat timed out", thread_id=body.thread_id)
         raise HTTPException(504, f"no answer within {settings.request_timeout_s:g} s") from None
+    except Exception:
+        if key:
+            idempotency.forget(key)
+        raise
     # request_id is added by bind_contextvars in the middleware. Sizes only, not the text.
     logger.info("chat answered", thread_id=body.thread_id, answer_chars=len(answer))
-    return ChatResponse(answer=answer, thread_id=body.thread_id)
+    result = ChatResponse(answer=answer, thread_id=body.thread_id)
+    if key:
+        idempotency.finish(key, result.model_dump())
+    return result
 
 
 # Streaming: instead of one JSON at the end, the response stays open and the server writes

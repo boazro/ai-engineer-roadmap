@@ -55,6 +55,7 @@ from langgraph.store.sqlite.aio import AsyncSqliteStore
 from langgraph.types import Command, Interrupt
 from mcp import Client, StdioServerParameters
 from mcp_tools import load_tools
+from retry import model_retry
 
 langfuse_handler = CallbackHandler()
 
@@ -201,6 +202,8 @@ def build_agent(
     middleware: list[AgentMiddleware[Any, Any]] = [
         prompt_with_memories,
         ModelCallLimitMiddleware(run_limit=10, exit_behavior="end"),
+        # Part 10b: a model call that fails for a moment (network, 503) is tried again.
+        model_retry(),
     ]
     if store is not None:
         tools = [*tools, remember_fact]

@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = Field(default=10, gt=0)
     # Longest the agent may work on one question before we give up with 504.
     request_timeout_s: float = Field(default=60, gt=0)
+    # Part 10b: how many times to try a failed model call again (0 = never), and how long
+    # /chat remembers an answer by its Idempotency-Key.
+    model_max_retries: int = Field(default=3, ge=0)
+    idempotency_ttl_s: float = Field(default=3600, gt=0)
 
 
 settings = Settings()

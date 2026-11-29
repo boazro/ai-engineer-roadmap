@@ -21,7 +21,7 @@
 | 8 ✅ | Logs: one JSON line per request to stdout (structlog, `json_logs.py`), with a request ID | Logs you can't search, or log files lost with the container |
 | 9 ✅ | Protecting the endpoint: Bearer API key, rate limit (slowapi), timeout, question length (`security.py`) | Strangers running up the bill or blocking the server |
 | 10 ✅ | First deploy to Kubernetes (local, OrbStack, $0): Deployment with probes, Service, Secret, disk (`k8s/`) | A crashed app staying down; lost conversations on restart; deploying by hand |
-| 10b | Calling a remote model safely: retry with exponential backoff + jitter; idempotency (`Idempotency-Key`) | One network blip failing a user's question; all copies retrying at once ("thundering herd"); a client's retry answering, and saving to the thread, twice |
+| 10b ✅ | Calling a remote model safely: retry with exponential backoff + jitter (`retry.py`); idempotency (`Idempotency-Key`, `idempotency.py`) | One network blip failing a user's question; all copies retrying at once ("thundering herd"); a client's retry answering, and saving to the thread, twice |
 | 11 | CI/CD: GitHub Actions, evals as the gate | Manual deploys; a worse version reaching users |
 | 12 | Rollouts and rollback (staging, traffic split) | A bad deploy that's hard to undo |
 | 13 | Monitoring in production (Langfuse traces, alerts) | Finding out from users that it's broken |
@@ -275,6 +275,41 @@ Useful commands: `kubectl -n p06 get pods`, `kubectl -n p06 logs deploy/p06-agen
 Not tested: readiness with Ollama down (it's your shared Ollama); the same logic was checked in part 7.
 
 **What a cloud deploy would add** (when there's a free option): push the image to a registry (ECR), the secret in a secret manager, the data in a managed vector DB and conversations in a managed database instead of the Mac's folders, then more than 1 replica.
+
+## Part 10b: retry, backoff, jitter, idempotency
+
+Two sides of one problem: networks fail for a moment, and someone tries again.
+
+**Our server retries the model** (`retry.py`, LangChain's `ModelRetryMiddleware`, added in `build_agent`):
+- Only temporary errors: can't connect, timeout, HTTP 429/500/502/503/504. "Model not found" fails at once.
+- Waits about 1 s, 2 s, 4 s (**exponential backoff**, max 10 s), each moved by ±25% (**jitter**), so many clients don't retry at the same moment.
+- `MODEL_MAX_RETRIES=3` (4 tries in total). All of them count inside `REQUEST_TIMEOUT_S`.
+- After the last try the error goes up to our 500 with `request_id` (`on_failure="error"`), instead of being saved in the thread as the "answer".
+- Safe because a model call changes nothing. Tools that change things are not retried.
+
+**The client retries us** (`idempotency.py`, `/chat` only): the client sends `Idempotency-Key: <uuid>`, and the same key when it retries.
+
+| Same key, and... | Server answers |
+|---|---|
+| the first request finished | the saved answer, `Idempotent-Replayed: true`, the agent doesn't run |
+| the first request is still running | 409 `still running` |
+| a different body | 422 `already used for a different request` |
+| the first request failed | runs again (failed keys are forgotten) |
+
+Kept in memory per caller for `IDEMPOTENCY_TTL_S` (1 h). With more than 1 replica it must move to Redis or a database. `/chat/stream` doesn't support it: a stream can't be replayed simply.
+
+```bash
+curl -X POST localhost:8000/chat -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -H "Idempotency-Key: $(uuidgen)" -d '{"question": "Does vitamin D reduce fracture risk?"}'
+```
+
+| Check | Result |
+|---|---|
+| Ollama down (closed port) | ✅ 4 tries, waits ~1 s, ~2 s, ~4 s; `model call failed` WARNING each time; then 500 with `request_id` after ~7 s |
+| Ollama back after 2 s (a small TCP forwarder started late) | ✅ 2 failed tries, then 200 `VERDICT: SUPPORT` |
+| Key A, same request again while it runs | ✅ 409 |
+| Key A again after it finished | ✅ same body, in 33 ms (vs ~20 s), `idempotent-replayed: true`, log `chat replayed` |
+| Key A with another question | ✅ 422 |
+| Key B fails (Ollama down), then retried | ✅ 500, then 200: it ran again |
 
 ## Results
 

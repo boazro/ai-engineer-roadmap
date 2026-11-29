@@ -511,6 +511,15 @@ Reading it:
 - **One replica + `Recreate`:** SQLite can't be shared by two pods, and the disk can be mounted by one node only. More replicas need a shared database first.
 - **Gotchas:** `hostPath` must be a full path without `..`; `SIGKILL` sent to PID 1 from inside the container is ignored by Linux (use SIGTERM, or delete the pod).
 
+### 15. Part 10b: retry, backoff, jitter, idempotency (`retry.py`, `idempotency.py`)
+- **Prevents:** one network blip failing a user's question; all clients retrying at the same moment and knocking the service down again (thundering herd); a client's retry running the agent twice (double cost, the Q&A saved twice in the thread).
+- **Retry (server → model):** `ModelRetryMiddleware` in `build_agent`; only temporary errors (`is_temporary`: connection/timeout, 429, 5xx). Waits `1 × 2^n` s, max 10 s, ±25% jitter. Up to `MODEL_MAX_RETRIES` (3) retries, inside the request timeout.
+- **Retry only what's safe:** a model call changes nothing, so it can run twice. Retrying a tool that sends an email could send it twice.
+- **`on_failure="error"`:** the library's default (`"continue"`) turns the final error into the agent's answer, saved in the thread. We raise instead → 500 + `request_id`.
+- **Idempotency (client → server):** `Idempotency-Key` header; the answer is saved per (caller, key). Finished → replay; running → 409; different body → 422; failed → forgotten so it can run again. Body fingerprint uses `exclude_unset=True`, so the thread id the server made up doesn't make two identical requests look different.
+- **Limits:** in memory, one process; several replicas need a shared store (Redis). Not on `/chat/stream`.
+- **Testing a flaky service:** point `OLLAMA_HOST` at a closed port (down), then start a small TCP forwarder there (comes back).
+
 ## Terminology
 
 ### Tracing
@@ -711,6 +720,14 @@ Reading it:
 - **Port-forward**: `kubectl port-forward` tunnels a local port to a Service or pod, for testing without a public URL.
 - **CrashLoopBackOff**: a pod that keeps crashing; Kubernetes waits longer before each restart.
 - **EKS / GKE**: managed Kubernetes on AWS / Google Cloud; same YAML, they run the control plane for you.
+- **Transient (temporary) error**: a failure that goes away on its own (dropped connection, restart, overload). Worth retrying. A **permanent** error (bad request, not found) isn't.
+- **Retry**: trying a failed call again automatically.
+- **Exponential backoff**: wait longer after each failure (1, 2, 4, 8 s…), up to a maximum, so a struggling service can recover.
+- **Jitter**: a random change to each wait, so clients that failed together don't retry together.
+- **Thundering herd**: many clients hitting a service at the same moment (e.g. all retrying right after it comes back), knocking it over again.
+- **Idempotent**: doing it twice has the same effect as doing it once (reading is; sending an email isn't).
+- **`Idempotency-Key`**: a unique id the client sends with a request and again with its retries, so the server runs it once and replays the saved answer.
+- **409 Conflict**: the request clashes with the current state (here: the same key is still running).
 - **ECS Fargate / Express Mode**: AWS's simpler container service (not Kubernetes); Express Mode makes the URL, load balancer and scaling from one image. Billed per hour of CPU/RAM.
 
 ## Learning resources
