@@ -1,4 +1,4 @@
-.PHONY: help setup lint format typecheck test check up down run langfuse-up langfuse-down
+.PHONY: help setup lint format typecheck test check up down run eval-gate langfuse-up langfuse-down
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -19,6 +19,9 @@ typecheck: ## Type-check with pyright
 
 test: ## Run all tests (passes when no project has tests yet)
 	uv run pytest || [ $$? -eq 5 ]
+
+eval-gate: ## p07: run the LLM regression gate locally before merging (needs Ollama)
+	uv run --package p07-evals-from-logs python projects/p07-evals-from-logs/gate.py v1
 
 check: lint typecheck test ## Run everything CI runs
 	uv run ruff format --check .

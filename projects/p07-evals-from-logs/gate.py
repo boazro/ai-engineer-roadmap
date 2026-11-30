@@ -20,6 +20,7 @@ our own test questions as "production traffic" (the test set would start testing
 """
 
 import asyncio
+import contextlib
 import json
 import os
 import sys
@@ -48,10 +49,8 @@ def answer_and_docs(messages: list) -> tuple[str, list[str]]:
     doc_ids = []
     for m in messages:
         if m.type == "tool" and m.name == "search_papers":
-            try:
+            with contextlib.suppress(json.JSONDecodeError, KeyError, TypeError):
                 doc_ids += [str(p["doc_id"]) for p in json.loads(m.content)["papers"]]
-            except (json.JSONDecodeError, KeyError, TypeError):
-                pass
     return answer, doc_ids
 
 
@@ -61,7 +60,8 @@ async def run_agent(questions: list[str]) -> list[tuple[str, list[str]]]:
         outputs = []
         for i, question in enumerate(questions, 1):
             config = run_config()
-            config["metadata"]["langfuse_tags"] = ["p07-eval"]  # never "production traffic"
+            # never "production traffic" (export_traces.py keeps only p06/p07 cli/api tags)
+            config.setdefault("metadata", {})["langfuse_tags"] = ["p07-eval"]
             try:
                 result = await agent.ainvoke(
                     {"messages": [{"role": "user", "content": question}]}, config=config
@@ -89,7 +89,7 @@ def main():
     # 2. grade them
     corpus = load_corpus()
     results = {}
-    for item, (answer, docs) in zip(items, outputs):
+    for item, (answer, docs) in zip(items, outputs, strict=True):
         grade = judge(item["question"], answer, docs, corpus)
         results[item["id"]] = {"pass": grade["pass"], "reason": grade["reason"], "answer": answer}
     pass_rate = sum(r["pass"] for r in results.values()) / len(results)
@@ -115,7 +115,7 @@ def main():
 
     # 3. compare with the baseline
     if not os.path.exists(baseline_path):
-        sys.exit(f"no baseline yet: run with --update-baseline first")
+        sys.exit("no baseline yet: run with --update-baseline first")
     with open(baseline_path) as f:
         baseline = json.load(f)
     for key in ("dataset_sha256", "judge_model", "judge_version"):
@@ -125,10 +125,16 @@ def main():
     regressions = [
         i for i in results if baseline["results"].get(i, {}).get("pass") and not results[i]["pass"]
     ]
-    fixes = [i for i in results if not baseline["results"].get(i, {}).get("pass", True) and results[i]["pass"]]
+    fixes = [
+        i
+        for i in results
+        if not baseline["results"].get(i, {}).get("pass", True) and results[i]["pass"]
+    ]
     questions = {it["id"]: it["question"] for it in items}
-    print(f"baseline {baseline['pass_rate']:.3f} -> now {pass_rate:.3f} "
-          f"(allowed drop {TOLERANCE}); {len(regressions)} pass->fail, {len(fixes)} fail->pass")
+    print(
+        f"baseline {baseline['pass_rate']:.3f} -> now {pass_rate:.3f} "
+        f"(allowed drop {TOLERANCE}); {len(regressions)} pass->fail, {len(fixes)} fail->pass"
+    )
     for i in regressions:
         print(f"  REGRESSED {questions[i][:60]!r}: {results[i]['reason'][:80]}")
 

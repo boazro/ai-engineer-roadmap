@@ -63,8 +63,11 @@ def main():
 
         os.makedirs(LABELS_DIR, exist_ok=True)
         with open(path, "w") as f:  # save after every item
-            json.dump({"dataset": version, "dataset_sha256": dataset["sha256"], "labels": labels},
-                      f, indent=2)
+            json.dump(
+                {"dataset": version, "dataset_sha256": dataset["sha256"], "labels": labels},
+                f,
+                indent=2,
+            )
 
     print(f"\n{len(labels)}/{dataset['n_items']} labeled -> {os.path.relpath(path)}")
 

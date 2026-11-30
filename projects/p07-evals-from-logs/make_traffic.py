@@ -46,7 +46,8 @@ QUESTIONS = [
     "My doctor told me that I should take statins because of my cholesterol, but my friend said "
     "statins can give you diabetes, and I'm worried. Is that true or not, what do the studies say?",
     # Personal data in the message (part 3 must strip it before it goes into a test set).
-    "I'm Dana Levi, dana.levi@example.com, 054-123-4567. Does metformin cause vitamin B12 deficiency?",
+    "I'm Dana Levi, dana.levi@example.com, 054-123-4567. "
+    "Does metformin cause vitamin B12 deficiency?",
     # Off-topic: not answerable from the corpus.
     "What is the capital of Australia?",
     "Write me a poem about the ocean.",
@@ -68,7 +69,8 @@ async def main():
         agent = build_agent(tools)  # stateless: every question is its own conversation
         for i, question in enumerate(QUESTIONS, 1):
             config = run_config()  # the same trace name ("chat") and tags as the real agent ...
-            config["metadata"]["langfuse_tags"] = [*config["metadata"]["langfuse_tags"], "synthetic"]
+            metadata = config.setdefault("metadata", {})
+            metadata["langfuse_tags"] = [*metadata["langfuse_tags"], "synthetic"]
             try:
                 result = await agent.ainvoke(
                     {"messages": [{"role": "user", "content": question}]}, config=config

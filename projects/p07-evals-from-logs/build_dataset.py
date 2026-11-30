@@ -21,7 +21,7 @@ import hashlib
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLEAN_PATH = os.path.join(HERE, "..", "..", "data", "local", "p07", "clean_traces.jsonl")
@@ -73,7 +73,7 @@ def main():
 
     dataset = {
         "version": version,
-        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": "Langfuse traces, trace_name=chat, cleaned by clean_traces.py",
         "n_items": len(items),
         "sha256": items_hash(items),

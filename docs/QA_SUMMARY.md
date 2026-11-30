@@ -540,6 +540,56 @@ Reading it:
 
 ## p07: Evals from logs
 
+### Workflow: the thread through all parts
+Real use of the agent becomes an automatic check that blocks changes that make it worse.
+
+```
+ Real use of the agent (CLI / API)        make_traffic.py (practice questions)
+        tag: p07-cli / p07-api                   tag: + synthetic
+                    \                          /
+                     v                        v
+              ┌───────────────────────────────────┐
+              │  Langfuse  (every chat is traced)  │
+              └───────────────────────────────────┘
+                                │
+                                v
+ [2] export_traces.py   keep only chat traces with a real-use tag
+                        out: data/local/p07/raw_traces.jsonl (30)
+                                │
+                                v
+ [3] clean_traces.py    parse -> drop errors -> hide PII -> dedupe
+                        out: data/local/p07/clean_traces.jsonl (27)
+                                │
+                                v
+ [4] build_dataset.py   freeze: stable id per question + sha256
+                        out: datasets/v1.json (committed, never overwritten)
+                                │
+                                v
+ [5] judge.py           qwen3:8b grades each answer: pass / fail
+                        out: results/judge_v1.json
+                                │
+                                v
+ [6] label.py +         compare judge with reference labels
+     agreement.py       kappa 0.33 -> fix judge -> 0.66
+                                │   (trust the judge? yes -> go on)
+                                v
+ [7] gate.py            fresh answers from current code (tag: p07-eval)
+                        -> judge -> compare with baselines/v1.json
+                                │
+                    ┌───────────┴───────────┐
+                    v                       v
+        drop <= 0.05: PASS        drop > 0.05: FAIL (exit 1)
+                    │                       │
+                    v                       v
+        PR can merge              PR blocked
+
+ [8] CI on every PR ($0): pytest of the code-only checks (no models)
+     before merging:      `make eval-gate` on your machine (needs Ollama)
+```
+
+- **Gate runs are kept out of the test data:** their traces are tagged `p07-eval`, which the export in [2] skips, so the test set never ends up testing itself.
+- **New real traffic can become a new set:** running [2] to [4] again makes `v2`, with its own baseline. `v1` stays unchanged.
+
 ### Part 1: copy the agent forward
 - Copied p06's `*.py` and `.env.example` into p07; `rag_agent_v6.py` → `rag_agent_v7.py` (logic unchanged).
 - Langfuse trace tags are now `p07-api` / `p07-cli`, so p07's traces can be told apart from p06's when we export them in part 2.
@@ -594,10 +644,21 @@ Reading it:
 - Eval runs are tagged `p07-eval`, so `export_traces.py` never takes our own test questions as production traffic (checked: 191 root traces, still 30 kept).
 - First runs: baseline 7/27 = 0.259; same code again: 0.259, 0 flips → GATE: PASS. At temperature 0 the noise was zero this time; keep the tolerance anyway, since a model or Ollama update can add noise.
 
+### Part 8: CI and results
+- **The split:** GitHub's free CI runs `tests/test_eval_logic.py` on every PR (citations check, verdict parsing, kappa, dataset tamper check, PII redaction): no models, under a second. The full LLM gate runs locally with `make eval-gate` before merging a change to the agent.
+- **Why not the gate in CI:** free runners for a private repo have 2 CPUs, 7 GB RAM, no GPU: downloading ~7 GB of models and running 27 agent + judge calls each PR would be slow and use up the 2000 free minutes. A self-hosted runner (your own machine) is free, but we skipped it.
+- **Why test the code-only parts:** the score depends on them. If `citations_ok` or kappa breaks, every number after it is wrong, and that's cheap to catch.
+- **Lint:** the existing CI (ruff, pyright) would have failed on 20 problems in p07's earlier parts; fixed (`zip(strict=True)`, `.text` instead of `.content`, long lines).
+- **Testing the fail path:** removing "Always call search_papers" from the prompt was **not** a regression (llama3.2 still searched; 0.259, 1 flip each way, PASS: right call). A real bug, "Always answer SUPPORT", was **missed**: 11/27 = 0.407, higher than the baseline. Why: most v1 claims are true (SUPPORT is often the right answer), and the judge is too kind (it passed "cancer" → SUPPORT, as in part 6).
+- **Lesson:** a gate is only as good as its test set and its judge. A set drawn from logs has the logs' bias: here, almost no false claims. Fix: add **canary items** (known-false claims that must never get SUPPORT) in a new v2 set.
+
+
 ## Terminology
 - **Regression gate:** an automated check that blocks a change if quality drops below a saved baseline.
 - **Baseline:** the saved score of the last accepted version, the thing new runs are compared with.
 - **Tolerance:** how much drop counts as noise, not a regression. Too tight: the gate fails at random and gets switched off; too loose: real regressions get through.
+- **Self-hosted runner:** your own machine registered with GitHub to run CI jobs. Free and has your models, but only safe on a private repo (anyone's PR runs code on it).
+- **Canary item:** a test case with a known right answer, placed to catch one specific bug (e.g. a false claim that must never get SUPPORT).
 - **Exit code:** a program's result number; 0 = success, non-zero = failure. CI reads it.
 - **Overfitting (to the eval):** tuning a judge or model on the same items you measure it on, so the score looks better than it will be on new data. Keep a held-out set.
 - **Judge calibration:** measuring how often an LLM judge agrees with human labels, before trusting its scores.

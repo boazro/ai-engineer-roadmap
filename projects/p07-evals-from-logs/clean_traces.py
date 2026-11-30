@@ -13,6 +13,7 @@ In:  data/local/p07/raw_traces.jsonl   (from export_traces.py)
 Out: data/local/p07/clean_traces.jsonl
 """
 
+import contextlib
 import json
 import os
 import re
@@ -40,10 +41,9 @@ def parse(raw: dict) -> dict:
     doc_ids = []
     for m in messages:
         if m["type"] == "tool" and m.get("name") == "search_papers":
-            try:
+            # a tool error message instead of results: no doc_ids
+            with contextlib.suppress(json.JSONDecodeError, KeyError, TypeError):
                 doc_ids += [str(p["doc_id"]) for p in json.loads(m["content"])["papers"]]
-            except (json.JSONDecodeError, KeyError, TypeError):
-                pass  # a tool error message instead of results: no doc_ids
 
     return {
         "trace_id": raw["trace_id"],

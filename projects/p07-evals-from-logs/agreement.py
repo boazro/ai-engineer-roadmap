@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def cohens_kappa(a: list[bool], b: list[bool]) -> float:
     """kappa = (observed agreement - chance agreement) / (1 - chance agreement)."""
     n = len(a)
-    observed = sum(x == y for x, y in zip(a, b)) / n
+    observed = sum(x == y for x, y in zip(a, b, strict=True)) / n
     # Chance agreement: both say pass by luck + both say fail by luck, given each one's pass rate.
     pa, pb = sum(a) / n, sum(b) / n
     chance = pa * pb + (1 - pa) * (1 - pb)
@@ -59,17 +59,19 @@ def main():
     h = [human[i]["pass"] for i in ids]
     j = [judge_by_id[i]["pass"] for i in ids]
 
-    accuracy = sum(x == y for x, y in zip(h, j)) / len(ids)
+    accuracy = sum(x == y for x, y in zip(h, j, strict=True)) / len(ids)
     kappa = cohens_kappa(h, j)
     print(f"{len(ids)} items labeled (of {dataset['n_items']}), judge = {judge_run['judge_model']}")
     print(f"human pass rate {sum(h) / len(h):.2f}   judge pass rate {sum(j) / len(j):.2f}")
     print(f"accuracy {accuracy:.2f}   Cohen's kappa {kappa:.2f}\n")
 
     # Confusion matrix: rows = human, columns = judge.
-    both_pass = sum(x and y for x, y in zip(h, j))
-    both_fail = sum(not x and not y for x, y in zip(h, j))
-    judge_too_kind = sum(not x and y for x, y in zip(h, j))  # the dangerous one: bad answers pass
-    judge_too_strict = sum(x and not y for x, y in zip(h, j))
+    both_pass = sum(x and y for x, y in zip(h, j, strict=True))
+    both_fail = sum(not x and not y for x, y in zip(h, j, strict=True))
+    judge_too_kind = sum(
+        not x and y for x, y in zip(h, j, strict=True)
+    )  # the dangerous one: bad answers pass
+    judge_too_strict = sum(x and not y for x, y in zip(h, j, strict=True))
     print("                 judge PASS   judge FAIL")
     print(f"human PASS       {both_pass:10d}   {judge_too_strict:10d}")
     print(f"human FAIL       {judge_too_kind:10d}   {both_fail:10d}\n")

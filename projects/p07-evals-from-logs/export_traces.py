@@ -13,7 +13,7 @@ Output: data/local/p07/raw_traces.jsonl (git-ignored: real user questions may ho
 
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from dotenv import load_dotenv
 
@@ -56,15 +56,15 @@ def to_record(obs) -> dict:
         "timestamp": obs.start_time.isoformat(),
         "session_id": obs.session_id,
         "tags": obs.tags or [],
-        "input": obs.input,    # a raw string: the agent's input (holds the user's question)
+        "input": obs.input,  # a raw string: the agent's input (holds the user's question)
         "output": obs.output,  # a raw string: the agent's final state (holds the answer)
         "latency_s": obs.latency,
-        "level": obs.level,    # "ERROR" if the call failed
+        "level": obs.level,  # "ERROR" if the call failed
     }
 
 
 def main():
-    since = datetime.now(timezone.utc) - timedelta(days=DAYS_BACK)
+    since = datetime.now(UTC) - timedelta(days=DAYS_BACK)
     observations = fetch_root_observations(since)
     records = [
         to_record(o)
@@ -76,7 +76,9 @@ def main():
     with open(OUT_PATH, "w") as f:
         for r in records:
             f.write(json.dumps(r) + "\n")  # JSONL: one JSON object per line
-    print(f"{len(observations)} root traces since {since:%Y-%m-%d}, kept {len(records)} with our tags")
+    print(
+        f"{len(observations)} root traces since {since:%Y-%m-%d}, kept {len(records)} with our tags"
+    )
     print(f"wrote {os.path.relpath(OUT_PATH)}")
 
 

@@ -80,9 +80,12 @@ Reply with JSON only: {{"scientific": true/false}}"""
 
 def is_scientific(question: str) -> bool:
     try:
-        return json.loads(judge_llm.invoke(SCOPE_PROMPT.format(question=question)).content).get(
-            "scientific"
-        ) is True
+        return (
+            json.loads(judge_llm.invoke(SCOPE_PROMPT.format(question=question)).text).get(
+                "scientific"
+            )
+            is True
+        )
     except json.JSONDecodeError:
         return False
 
@@ -101,7 +104,7 @@ def scope_ok(question: str, answer: str) -> bool:
 
 
 def load_corpus() -> dict[str, str]:
-    """doc_id -> "title\\nabstract". Read the file directly (eval_retrieval.py also loads models)."""
+    """doc_id -> "title\\nabstract". Read the file directly (eval_retrieval.py loads models)."""
     with open(CORPUS_PATH) as f:
         rows = [json.loads(line) for line in f]
     return {str(r["_id"]): f"{r['title']}\n{r['text']}" for r in rows}
@@ -117,7 +120,7 @@ def judge(question: str, answer: str, retrieved: list[str], corpus: dict[str, st
     evidence = "\n\n".join(f"[doc:{d}] {corpus.get(d, '(not found)')}" for d in retrieved)
     prompt = RUBRIC.format(question=question, evidence=evidence or "(none)", answer=answer)
     try:
-        grades = json.loads(judge_llm.invoke(prompt).content)
+        grades = json.loads(judge_llm.invoke(prompt).text)
     except json.JSONDecodeError:
         grades = {"reason": "judge returned bad JSON"}  # counts as a fail, never as a pass
     result = {
@@ -127,7 +130,9 @@ def judge(question: str, answer: str, retrieved: list[str], corpus: dict[str, st
         "citations_ok": citations_ok(answer, retrieved),
         "reason": grades.get("reason", ""),
     }
-    result["pass"] = all(result[k] for k in ("scope_ok", "verdict_ok", "grounded_ok", "citations_ok"))
+    result["pass"] = all(
+        result[k] for k in ("scope_ok", "verdict_ok", "grounded_ok", "citations_ok")
+    )
     return result
 
 
@@ -139,11 +144,16 @@ def main():
     results = []
     for i, item in enumerate(dataset["items"], 1):
         grade = judge(
-            item["question"], item["answer_at_capture"], item["retrieved_doc_ids_at_capture"], corpus
+            item["question"],
+            item["answer_at_capture"],
+            item["retrieved_doc_ids_at_capture"],
+            corpus,
         )
         results.append({"id": item["id"], **grade})
         mark = "PASS" if grade["pass"] else "FAIL"
-        print(f"[{i}/{dataset['n_items']}] {mark} {item['question'][:50]!r}: {grade['reason'][:70]}")
+        print(
+            f"[{i}/{dataset['n_items']}] {mark} {item['question'][:50]!r}: {grade['reason'][:70]}"
+        )
 
     n_pass = sum(r["pass"] for r in results)
     print(f"\npass rate {n_pass}/{len(results)} = {n_pass / len(results):.2f}")
