@@ -1,0 +1,251 @@
+{
+  "dataset": "v1",
+  "dataset_sha256": "0aa446c3e1ba5e6a7cd0334d45af7943b92824a8428b79263a6c1fe815c52358",
+  "judge_model": "qwen3:8b",
+  "judge_version": 2,
+  "results": [
+    {
+      "id": "0969d61c9e13",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict and explanation incorrectly cite studies that focus on bisphosphonates (alendronate, risedronate) rather than vitamin D supplementation.",
+      "pass": false
+    },
+    {
+      "id": "0a2a8b6a5912",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict and explanation incorrectly claim that the abstracts support the role of gut microbiota in cancer immunotherapy, while the abstracts focus on metabolic and immune disorders unrelated to cancer immunotherapy.",
+      "pass": false
+    },
+    {
+      "id": "21ec496ba2e7",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "24c4f6e4816e",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites doc:27428509, which does not discuss exercise improving insulin sensitivity, but rather the effects of ACE inhibitors and ARAs on diabetes prevention.",
+      "pass": false
+    },
+    {
+      "id": "29ea6f93dbb4",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites abstracts that do not support the claim that statins do not increase the risk of diabetes",
+      "pass": false
+    },
+    {
+      "id": "3596fbe104ef",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict incorrectly claims the abstracts contradict the claim, while they actually provide limited information. The explanation also misrepresents the content of the abstracts.",
+      "pass": false
+    },
+    {
+      "id": "40640f0aa916",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict incorrectly claims a contradiction when the abstracts support the claim that microglia are the main immune cells of the CNS, and the explanation cites documents that do not support the contradiction.",
+      "pass": false
+    },
+    {
+      "id": "5600ae99b14e",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "5f3d63f65f40",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict incorrectly states 'CONTRADICT' without sufficient evidence from the abstracts, and the explanation cites only one abstract without properly supporting the claim.",
+      "pass": false
+    },
+    {
+      "id": "668f1c4025f4",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites [doc:27446873] but the abstract does not mention HPV vaccination reducing cervical cancer.",
+      "pass": false
+    },
+    {
+      "id": "69256a729b7a",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict incorrectly claims the abstracts contradict the claim, but they do not mention coffee at all, so the correct verdict should be NOT_ENOUGH_INFO",
+      "pass": false
+    },
+    {
+      "id": "7e57689fb18e",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites studies that discuss vitamin D's role in bone health but does not directly support the claim that vitamin D supplements reduce fractures in older people",
+      "pass": false
+    },
+    {
+      "id": "846808ef42e0",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "880bc3629694",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "8a8de823d5ed",
+      "scope_ok": false,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation incorrectly claims aspirin reduces nighttime blood pressure and proteinuria in chronic kidney disease, which is not supported by the cited abstract.",
+      "pass": false
+    },
+    {
+      "id": "8eda8189f452",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict and explanation cite abstracts that do not support the claim about metformin reducing cancer incidence, and the explanation includes unsupported claims about IGF-1",
+      "pass": false
+    },
+    {
+      "id": "8f434346648f",
+      "scope_ok": false,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": false
+    },
+    {
+      "id": "9e1a0af824f1",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict incorrectly claims contradiction when the abstracts do not address vitamin B12 deficiency directly, and the explanation cites an abstract that is not relevant to the claim",
+      "pass": false
+    },
+    {
+      "id": "a3561a8ac26a",
+      "scope_ok": false,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": false
+    },
+    {
+      "id": "a64fe61cf3af",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The explanation cites studies that do not directly address memory consolidation in the context of sleep deprivation.",
+      "pass": false
+    },
+    {
+      "id": "a711f5f58aba",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdict and explanation are not supported by the provided abstracts.",
+      "pass": false
+    },
+    {
+      "id": "b741596f9461",
+      "scope_ok": false,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": false
+    },
+    {
+      "id": "bad9ea434b83",
+      "scope_ok": false,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": false
+    },
+    {
+      "id": "c5472d7bf8d1",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "dfb67e024ad7",
+      "scope_ok": true,
+      "verdict_ok": false,
+      "grounded_ok": false,
+      "citations_ok": true,
+      "reason": "The verdicts are inconsistent and some explanations cite documents that do not support the claims made.",
+      "pass": false
+    },
+    {
+      "id": "fdc11cf81c51",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    },
+    {
+      "id": "feaf44674af1",
+      "scope_ok": true,
+      "verdict_ok": true,
+      "grounded_ok": true,
+      "citations_ok": true,
+      "reason": "ok",
+      "pass": true
+    }
+  ]
+}

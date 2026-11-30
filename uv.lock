@@ -1915,6 +1915,56 @@ requires-dist = [
 name = "p07-evals-from-logs"
 version = "0.1.0"
 source = { virtual = "projects/p07-evals-from-logs" }
+dependencies = [
+    { name = "datasets" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "langchain" },
+    { name = "langchain-chroma" },
+    { name = "langchain-community" },
+    { name = "langchain-ollama" },
+    { name = "langchain-text-splitters" },
+    { name = "langfuse" },
+    { name = "langgraph" },
+    { name = "langgraph-checkpoint-sqlite" },
+    { name = "mcp" },
+    { name = "pandas" },
+    { name = "prometheus-client" },
+    { name = "pydantic-settings" },
+    { name = "pypdf" },
+    { name = "python-dotenv" },
+    { name = "rank-bm25" },
+    { name = "sentence-transformers" },
+    { name = "slowapi" },
+    { name = "structlog" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "datasets", specifier = ">=3.0" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "langchain", specifier = ">=1.0" },
+    { name = "langchain-chroma", specifier = ">=1.1.0" },
+    { name = "langchain-community", specifier = ">=0.4.2" },
+    { name = "langchain-ollama", specifier = ">=0.3.10" },
+    { name = "langchain-text-splitters", specifier = ">=1.1.3" },
+    { name = "langfuse", specifier = ">=5.2.0" },
+    { name = "langgraph", specifier = ">=1.0" },
+    { name = "langgraph-checkpoint-sqlite", specifier = ">=3.0" },
+    { name = "mcp", specifier = ">=2.3" },
+    { name = "pandas", specifier = ">=3.1.1" },
+    { name = "prometheus-client", specifier = ">=0.21" },
+    { name = "pydantic-settings", specifier = ">=2.6" },
+    { name = "pypdf", specifier = ">=7.1.0" },
+    { name = "python-dotenv", specifier = ">=1.2.1" },
+    { name = "rank-bm25", specifier = ">=0.2.2" },
+    { name = "sentence-transformers", specifier = ">=6.3.0" },
+    { name = "slowapi", specifier = ">=0.1.9" },
+    { name = "structlog", specifier = ">=25.1" },
+    { name = "uvicorn", specifier = ">=0.32" },
+]
 
 [[package]]
 name = "p08-semantic-cache"

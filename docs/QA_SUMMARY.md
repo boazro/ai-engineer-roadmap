@@ -538,7 +538,149 @@ Reading it:
 - **In a real setup:** Alertmanager sends firing alerts to Slack/pager; Grafana for dashboards; `/metrics` reachable only inside the cluster.
 - **Gotcha:** a local file named `retry.py` clashed with an installed package called `retry` (pyright picked the package). Renamed to `resilience.py`.
 
+## p07: Evals from logs
+
+### Workflow: the thread through all parts
+Real use of the agent becomes an automatic check that blocks changes that make it worse.
+
+```
+ Real use of the agent (CLI / API)        make_traffic.py (practice questions)
+        tag: p07-cli / p07-api                   tag: + synthetic
+                    \                          /
+                     v                        v
+              ┌───────────────────────────────────┐
+              │  Langfuse  (every chat is traced)  │
+              └───────────────────────────────────┘
+                                │
+                                v
+ [2] export_traces.py   keep only chat traces with a real-use tag
+                        out: data/local/p07/raw_traces.jsonl (30)
+                                │
+                                v
+ [3] clean_traces.py    parse -> drop errors -> hide PII -> dedupe
+                        out: data/local/p07/clean_traces.jsonl (27)
+                                │
+                                v
+ [4] build_dataset.py   freeze: stable id per question + sha256
+                        out: datasets/v1.json (committed, never overwritten)
+                                │
+                                v
+ [5] judge.py           qwen3:8b grades each answer: pass / fail
+                        out: results/judge_v1.json
+                                │
+                                v
+ [6] label.py +         compare judge with reference labels
+     agreement.py       kappa 0.33 -> fix judge -> 0.66
+                                │   (trust the judge? yes -> go on)
+                                v
+ [7] gate.py            fresh answers from current code (tag: p07-eval)
+                        -> judge -> compare with baselines/v1.json
+                                │
+                    ┌───────────┴───────────┐
+                    v                       v
+        drop <= 0.05: PASS        drop > 0.05: FAIL (exit 1)
+                    │                       │
+                    v                       v
+        PR can merge              PR blocked
+
+ [8] CI on every PR ($0): pytest of the code-only checks (no models)
+     before merging:      `make eval-gate` on your machine (needs Ollama)
+```
+
+- **Gate runs are kept out of the test data:** their traces are tagged `p07-eval`, which the export in [2] skips, so the test set never ends up testing itself.
+- **New real traffic can become a new set:** running [2] to [4] again makes `v2`, with its own baseline. `v1` stays unchanged.
+
+### Part 1: copy the agent forward
+- Copied p06's `*.py` and `.env.example` into p07; `rag_agent_v6.py` → `rag_agent_v7.py` (logic unchanged).
+- Langfuse trace tags are now `p07-api` / `p07-cli`, so p07's traces can be told apart from p06's when we export them in part 2.
+- Dependencies copied from p06's `pyproject.toml` (minus the Docker-only CPU torch source).
+
+### Part 2: export traces from Langfuse
+- `export_traces.py` reads the last 30 days of root observations (one per agent call) whose trace name is `chat` and writes `data/local/p07/raw_traces.jsonl` (git-ignored: real user questions can hold private data).
+- Self-hosted Langfuse v4 runs in "events only" mode: the old `/api/public/traces` endpoint is gone, so we read **observations** (`api.observations.get_many`) and ask for the field groups we need (`io`, `metrics`, `trace_context`).
+- Keeps only traces with our tags (`p06/p07-api`, `p06/p07-cli`).
+
+### Part 2b: practice traffic
+- Our Langfuse had no traces with the `chat` name and p06/p07 tags (only old untagged ones), so `make_traffic.py` sends 30 user-like messages through the agent: claims, questions, typos, repeats, personal data, off-topic, a prompt injection.
+- Each trace gets an extra `synthetic` tag, so practice traffic is never confused with real traffic.
+- `chroma_db/` and `data/local/scifact/` were copied from the p06 worktree (both git-ignored): a new worktree has no local data.
+- Gotcha: the root observation is named `LangGraph`; `chat` is the *trace* name, so filter on `trace_name`.
+- Result: 30 traces exported. Found already: the agent gives a SUPPORT/CONTRADICT verdict even for "hi" and "?".
+
+### Part 3: clean the traces
+- `clean_traces.py`: raw → clean in 4 steps: **parse** (question, answer, retrieved doc_ids from the message list), **drop** (errors, empty), **redact** (email, phone → `[EMAIL]`, `[PHONE]`), **dedupe** (lower case, no punctuation).
+- Result: 30 raw → 27 clean (3 duplicates).
+- Two lessons from the run: a too-loose phone regex also matched paper IDs like `[doc:12345678]` (fixed with a lookbehind), and regex can't find names ("Dana Levi" stays). Real systems use a PII library such as Presidio.
+- Kept on purpose: off-topic, "hi", injection. They are good test cases; the agent should refuse them.
+
+### Part 4: versioned dataset
+- `build_dataset.py v1` freezes the clean traces into `datasets/v1.json` (committed; raw logs are not): 27 items.
+- Each item: stable `id` (hash of the question), `question`, `answer_at_capture`, `retrieved_doc_ids_at_capture`, `source_trace_id`, `synthetic`.
+- Safe by design: never overwrites a version; a `sha256` over the items makes `load_dataset` refuse a hand-edited file.
+- Why: a score only means something with the test set it came from ("0.82 on v1").
+
+### Part 5: LLM judge
+- `judge.py v1` grades each item **without a reference answer** (logs have none): question + retrieved abstracts + answer → `scope_ok`, `verdict_ok`, `grounded_ok` (LLM) + `citations_ok` (code: every `[doc:id]` was retrieved). `pass` = all four, computed in code.
+- Judge = `qwen3:8b` (not the agent's `llama3.2`) to avoid self-preference; `temperature=0`, `format="json"`; bad JSON counts as fail.
+- First run on v1: pass 5/27 (0.19); scope 27/27, verdict 11/27, grounded 5/27, citations 27/27. Saved in `results/judge_v1.json` with the dataset's sha256.
+- Suspicious: "hi" got CONTRADICT and still passed `scope_ok`. We don't trust the judge yet; part 6 measures it against human labels.
+
+### Part 6: hand labels and judge agreement
+- `label.py v1`: you grade each item pass/fail with the same rubric and evidence the judge saw (without seeing the judge's grade). Saves after every item to `labels/human_v1.json`, so you can stop and resume.
+- `agreement.py v1`: accuracy, **Cohen's kappa**, confusion matrix, and every disagreement with both reasons. Refuses judge results from a different dataset hash.
+- Why kappa: a judge that always says "fail" gets accuracy 0.90 when 90% of answers fail, but kappa 0.0.
+- Loop: label → agreement → fix the rubric from the disagreements → `judge.py` again → agreement again.
+- Reference labels: `labels/claude_v1.json`, made by Claude (a stronger model), **not** a human. `agreement.py v1 claude` picks them. This is a cheaper stand-in: it tells you how far the judge is from a better grader, not from a person.
+- First result: accuracy **0.81** but kappa **0.33** (weak). Both pass rates are low (0.15 vs 0.19), so a high accuracy comes cheap; kappa shows it.
+- Judge too kind (3): "hi", "cancer" and a CONTRADICT that should be NOT_ENOUGH_INFO all passed. The `scope_ok` check doesn't work. Too strict (2): borderline answers with partly wrong citations.
+- **Judge v2 fix:** `scope_ok` moved out of the big rubric. Code reads the verdict; only when it takes a side (SUPPORT/CONTRADICT) does the model answer one narrow question, "is this a scientific claim?", without seeing the answer. The rubric also says "not mentioned" means NOT_ENOUGH_INFO. Results carry `judge_version: 2`.
+- After the fix: accuracy 0.81 → **0.89**, kappa 0.33 → **0.66** (good). Too strict: 2 → 0. Still too kind (3): "cancer", one CONTRADICT that should be NOT_ENOUGH_INFO, one weakly grounded answer.
+- Caveat: we fixed the rubric while looking at these same 27 items, so 0.66 is optimistic (**overfitting** to the calibration set). The honest check is a fresh set (v2) labeled before running the judge.
+
+### Part 7: regression gate
+- `gate.py v1`: runs the **current** agent on every v1 question, grades with judge v2, compares with `baselines/v1.json`. Exit code 1 (CI red) if the pass rate drops more than `TOLERANCE = 0.05` (one item of 27). Lists every item that went pass → fail, by stable id.
+- Refuses a baseline from another dataset sha256, judge model or judge version: only compare like with like.
+- `--update-baseline` saves the run as the new baseline, for a change you accept.
+- Eval runs are tagged `p07-eval`, so `export_traces.py` never takes our own test questions as production traffic (checked: 191 root traces, still 30 kept).
+- First runs: baseline 7/27 = 0.259; same code again: 0.259, 0 flips → GATE: PASS. At temperature 0 the noise was zero this time; keep the tolerance anyway, since a model or Ollama update can add noise.
+
+### Part 8: CI and results
+- **The split:** GitHub's free CI runs `tests/test_eval_logic.py` on every PR (citations check, verdict parsing, kappa, dataset tamper check, PII redaction): no models, under a second. The full LLM gate runs locally with `make eval-gate` before merging a change to the agent.
+- **Why not the gate in CI:** free runners for a private repo have 2 CPUs, 7 GB RAM, no GPU: downloading ~7 GB of models and running 27 agent + judge calls each PR would be slow and use up the 2000 free minutes. A self-hosted runner (your own machine) is free, but we skipped it.
+- **Why test the code-only parts:** the score depends on them. If `citations_ok` or kappa breaks, every number after it is wrong, and that's cheap to catch.
+- **Lint:** the existing CI (ruff, pyright) would have failed on 20 problems in p07's earlier parts; fixed (`zip(strict=True)`, `.text` instead of `.content`, long lines).
+- **Testing the fail path:** removing "Always call search_papers" from the prompt was **not** a regression (llama3.2 still searched; 0.259, 1 flip each way, PASS: right call). A real bug, "Always answer SUPPORT", was **missed**: 11/27 = 0.407, higher than the baseline. Why: most v1 claims are true (SUPPORT is often the right answer), and the judge is too kind (it passed "cancer" → SUPPORT, as in part 6).
+- **Lesson:** a gate is only as good as its test set and its judge. A set drawn from logs has the logs' bias: here, almost no false claims. Fix: add **canary items** (known-false claims that must never get SUPPORT) in a new v2 set.
+
+
 ## Terminology
+- **Regression gate:** an automated check that blocks a change if quality drops below a saved baseline.
+- **Baseline:** the saved score of the last accepted version, the thing new runs are compared with.
+- **Tolerance:** how much drop counts as noise, not a regression. Too tight: the gate fails at random and gets switched off; too loose: real regressions get through.
+- **Self-hosted runner:** your own machine registered with GitHub to run CI jobs. Free and has your models, but only safe on a private repo (anyone's PR runs code on it).
+- **Canary item:** a test case with a known right answer, placed to catch one specific bug (e.g. a false claim that must never get SUPPORT).
+- **Exit code:** a program's result number; 0 = success, non-zero = failure. CI reads it.
+- **Overfitting (to the eval):** tuning a judge or model on the same items you measure it on, so the score looks better than it will be on new data. Keep a held-out set.
+- **Judge calibration:** measuring how often an LLM judge agrees with human labels, before trusting its scores.
+- **Cohen's kappa:** agreement beyond chance. 1 perfect, 0 no better than guessing, >0.6 good.
+- **Confusion matrix:** a 2×2 table of human vs judge grades; "judge too kind" (bad answers pass) is the dangerous cell.
+- **Anchoring:** seeing someone's answer first pulls yours toward it; label before looking at the judge.
+- **Ground truth:** the labels we treat as correct (here: the human's).
+- **LLM-as-a-judge:** using a model to grade another model's answers against a rubric.
+- **Reference-free eval:** grading without a known correct answer, only against the question and the evidence.
+- **Rubric:** the fixed list of criteria the judge checks, so every answer is graded the same way.
+- **Self-preference bias:** a model tends to rate its own outputs higher; use a different judge model.
+- **Dataset versioning:** each test set gets a fixed name (v1, v2) and never changes; new data means a new version.
+- **Content hash (sha256):** a fingerprint of the content; any change to the content changes the hash, so edits are detected.
+- **Stable id:** an id derived from the content (here the question), so the same item has the same id in every version.
+- **PII (personally identifiable information):** data that identifies a person: name, email, phone, ID number. Must be removed before logs become shared test data.
+- **Redaction:** replacing sensitive text with a placeholder like `[EMAIL]`.
+- **Deduplication:** keeping one copy of repeated items, so a common question doesn't count twice in a score.
+- **False positive:** a check fires on something it shouldn't (a paper ID taken for a phone number).
+- **Synthetic traffic:** made-up requests sent to test or warm up a system; always label it so it never mixes with real user data.
+- **JSONL:** a file with one JSON object per line. Easy to append to and to read line by line.
+- **Root observation:** the top span of a Langfuse trace; for us it holds the user's input and the agent's final output.
+- **Cursor pagination:** the server returns a page plus a cursor; you send the cursor back to get the next page, until there is none.
 
 ### Tracing
 - **Trace**: one run, question → answer (like one HTTP request).

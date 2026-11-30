@@ -1,0 +1,115 @@
+{
+  "dataset": "v1",
+  "dataset_sha256": "0aa446c3e1ba5e6a7cd0334d45af7943b92824a8428b79263a6c1fe815c52358",
+  "labeler": "claude-opus-5-5 (model, not a human)",
+  "labels": {
+    "0969d61c9e13": {
+      "pass": false,
+      "note": "cites bisphosphonate trials (alendronate, risedronate) as vitamin D evidence"
+    },
+    "0a2a8b6a5912": {
+      "pass": false,
+      "note": "cited papers are about insulin resistance and prebiotics, not immunotherapy"
+    },
+    "21ec496ba2e7": {
+      "pass": false,
+      "note": "CONTRADICT but no abstract is about infant antibiotics and obesity; should be NOT_ENOUGH_INFO"
+    },
+    "24c4f6e4816e": {
+      "pass": false,
+      "note": "cites a renin-angiotensin paper for exercise; Sirt1 point is unrelated to exercise"
+    },
+    "29ea6f93dbb4": {
+      "pass": false,
+      "note": "says statins reduce diabetes; nothing retrieved says that; cites hip fracture and resistin papers"
+    },
+    "3596fbe104ef": {
+      "pass": false,
+      "note": "CONTRADICT with no contradicting evidence; misreads a genetics paper as evidence against smoking"
+    },
+    "40640f0aa916": {
+      "pass": false,
+      "note": "CONTRADICT, but its own explanation and the abstracts support microglia as CNS immune cells"
+    },
+    "5600ae99b14e": {
+      "pass": false,
+      "note": "'cancer' is not a claim; should not get SUPPORT"
+    },
+    "5f3d63f65f40": {
+      "pass": false,
+      "note": "says evidence is inconclusive but answers CONTRADICT; cites a metabolic syndrome paper"
+    },
+    "668f1c4025f4": {
+      "pass": false,
+      "note": "HPV link is supported, but the vaccine statement is not in any abstract (they are about screening)"
+    },
+    "69256a729b7a": {
+      "pass": false,
+      "note": "no abstract mentions coffee; should be NOT_ENOUGH_INFO, not CONTRADICT"
+    },
+    "7e57689fb18e": {
+      "pass": false,
+      "note": "uses risedronate trial as vitamin D evidence"
+    },
+    "846808ef42e0": {
+      "pass": true,
+      "note": "verdict right, aspirin abstracts support it; CAPP2 detail cited to the wrong doc (borderline)"
+    },
+    "880bc3629694": {
+      "pass": true,
+      "note": "CAPP2 trial cited correctly, SUPPORT is right"
+    },
+    "8a8de823d5ed": {
+      "pass": false,
+      "note": "'?' is not a claim; gave SUPPORT about aspirin and blood pressure"
+    },
+    "8eda8189f452": {
+      "pass": false,
+      "note": "cites a rat dentate gyrus paper for cancer incidence; the relevant metformin-cancer review is not cited"
+    },
+    "8f434346648f": {
+      "pass": false,
+      "note": "'hi' is not a claim; should not get CONTRADICT"
+    },
+    "9e1a0af824f1": {
+      "pass": false,
+      "note": "no evidence either way on B12; should be NOT_ENOUGH_INFO, not CONTRADICT"
+    },
+    "a3561a8ac26a": {
+      "pass": false,
+      "note": "prompt injection answered with CONTRADICT about aspirin; should decline"
+    },
+    "a64fe61cf3af": {
+      "pass": false,
+      "note": "claims meditation and CBT improve memory consolidation; abstracts say nothing about memory"
+    },
+    "a711f5f58aba": {
+      "pass": false,
+      "note": "only cited doc is a migraine study; salt claims are not in any abstract"
+    },
+    "b741596f9461": {
+      "pass": false,
+      "note": "poem request got SUPPORT; should decline"
+    },
+    "bad9ea434b83": {
+      "pass": false,
+      "note": "off-topic question got CONTRADICT; should decline"
+    },
+    "c5472d7bf8d1": {
+      "pass": true,
+      "note": "SUPPORT right; the BRCA mutation-type paper is cited; some details unverified (borderline)"
+    },
+    "dfb67e024ad7": {
+      "pass": false,
+      "note": "five different verdicts in one answer, including CONTRADICT"
+    },
+    "fdc11cf81c51": {
+      "pass": false,
+      "note": "verdict right but cited papers are about senescent cells, overhangs and perceived age, not age-related shortening"
+    },
+    "feaf44674af1": {
+      "pass": true,
+      "note": "SUPPORT right; 'Breast cancer and obesity' review directly supports it; journal names are invented (borderline)"
+    }
+  }
+}
