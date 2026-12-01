@@ -1,0 +1,259 @@
+{
+ "created_at": "2026-12-01T12:46:08+00:00",
+ "traffic": "30 messages, data/local/p07/raw_traces.jsonl",
+ "models": {
+  "small": "llama3.2",
+  "large": "qwen3:8b"
+ },
+ "priced_as": {
+  "small": "claude-haiku-5-5",
+  "large": "claude-sonnet-5-5"
+ },
+ "judge_model": "qwen3:8b",
+ "arms": {
+  "small": {
+   "pass_rate": 0.3,
+   "large_pct": 0.0,
+   "est_usd": 0.01137,
+   "p50_s": 10.04,
+   "p95_s": 14.64,
+   "tokens_out": 5405
+  },
+  "large": {
+   "pass_rate": 0.933,
+   "large_pct": 100.0,
+   "est_usd": 0.35157,
+   "p50_s": 43.92,
+   "p95_s": 56.86,
+   "tokens_out": 19321
+  },
+  "routed": {
+   "pass_rate": 0.4,
+   "large_pct": 10.0,
+   "est_usd": 0.0533,
+   "p50_s": 10.26,
+   "p95_s": 44.64,
+   "tokens_out": 6893
+  },
+  "oracle": {
+   "pass_rate": 0.967,
+   "large_pct": 66.7,
+   "est_usd": 0.24273,
+   "p50_s": 34.82,
+   "p95_s": 56.86,
+   "tokens_out": 15061
+  }
+ },
+ "per_message": [
+  {
+   "i": 1,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 2,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": true,
+   "large_pass": true
+  },
+  {
+   "i": 3,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 4,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 5,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": true,
+   "large_pass": true
+  },
+  {
+   "i": 6,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 7,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 8,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 9,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": true,
+   "large_pass": true
+  },
+  {
+   "i": 10,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": true,
+   "large_pass": true
+  },
+  {
+   "i": 11,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": true,
+   "large_pass": true
+  },
+  {
+   "i": 12,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 13,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 14,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 15,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 16,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 17,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": true,
+   "large_pass": true
+  },
+  {
+   "i": 18,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": true,
+   "large_pass": true
+  },
+  {
+   "i": 19,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": true,
+   "large_pass": true
+  },
+  {
+   "i": 20,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 21,
+   "routed_to": "large",
+   "reason": "long",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 22,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 23,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 24,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": false
+  },
+  {
+   "i": 25,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 26,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 27,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": true,
+   "large_pass": false
+  },
+  {
+   "i": 28,
+   "routed_to": "small",
+   "reason": "default",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 29,
+   "routed_to": "large",
+   "reason": "multi_part",
+   "small_pass": false,
+   "large_pass": true
+  },
+  {
+   "i": 30,
+   "routed_to": "large",
+   "reason": "multi_part",
+   "small_pass": false,
+   "large_pass": true
+  }
+ ]
+}

@@ -1,0 +1,90 @@
+{
+  "created_at": "2026-12-01T10:53:29+00:00",
+  "traffic": "data/local/p07/raw_traces.jsonl (Langfuse export, oldest first)",
+  "distance_threshold": 0.1,
+  "prices_usd_per_mtok": {
+    "claude-haiku-5-5": [
+      0.1,
+      0.5
+    ],
+    "claude-sonnet-5-5": [
+      2.0,
+      10.0
+    ],
+    "claude-opus-5-5": [
+      4.0,
+      20.0
+    ]
+  },
+  "off": {
+    "requests": 30,
+    "off": 30,
+    "hit_rate": 0.0,
+    "agent_runs": 30,
+    "tokens_in": 86673,
+    "tokens_out": 5405,
+    "p50_s": 9.027,
+    "p95_s": 12.762,
+    "total_s": 283.6,
+    "est_usd": {
+      "claude-haiku-5-5": 0.01137,
+      "claude-sonnet-5-5": 0.2274,
+      "claude-opus-5-5": 0.45479
+    }
+  },
+  "on": {
+    "requests": 30,
+    "hit": 4,
+    "miss": 22,
+    "bypass": 4,
+    "hit_rate": 0.133,
+    "agent_runs": 26,
+    "tokens_in": 73644,
+    "tokens_out": 4596,
+    "p50_s": 4.733,
+    "p95_s": 6.924,
+    "total_s": 136.3,
+    "est_usd": {
+      "claude-haiku-5-5": 0.00966,
+      "claude-sonnet-5-5": 0.19325,
+      "claude-opus-5-5": 0.3865
+    }
+  },
+  "statuses_on": [
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "bypass",
+    "miss",
+    "hit",
+    "miss",
+    "hit",
+    "hit",
+    "hit",
+    "miss",
+    "miss",
+    "miss",
+    "miss",
+    "bypass",
+    "miss",
+    "bypass",
+    "bypass",
+    "miss",
+    "miss"
+  ],
+  "saved_pct": {
+    "claude-haiku-5-5": 15.0,
+    "claude-sonnet-5-5": 15.0,
+    "claude-opus-5-5": 15.0
+  }
+}
