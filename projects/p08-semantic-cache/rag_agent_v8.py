@@ -1,7 +1,8 @@
 """p08 agent: p07's agent (rag_agent_v7.py). Part 1: copied forward unchanged (only the
 Langfuse tags are now p08-api / p08-cli). Part 2: ask_cached() puts the semantic cache
 (semantic_cache.py) in front of the agent. Part 3: the cache key also holds the model, the
-prompt version, the tenant and the documents version (cache_scope()).
+prompt version, the tenant and the documents version (cache_scope()). Part 4: some runs
+skip the cache or aren't stored (follow-ups, memory, side effects: see semantic_cache.py).
 
 What changed from rag_agent_v4.py:
 - build_agent(with_reports=False) leaves out send_report. The API uses it: an HTTP caller has
@@ -59,6 +60,7 @@ from langgraph.store.sqlite.aio import AsyncSqliteStore
 from langgraph.types import Command, Interrupt
 from mcp import Client, StdioServerParameters
 from mcp_tools import load_tools
+from monitoring import CACHE_EVENTS
 from redisvl.extensions.cache.llm import SemanticCache
 from resilience import model_retry
 from semantic_cache import (
@@ -69,6 +71,9 @@ from semantic_cache import (
     purge_stale_docs,
     short_hash,
     store_answer,
+    turn_messages,
+    why_bypass,
+    why_not_store,
 )
 
 langfuse_handler = CallbackHandler()
@@ -303,6 +308,14 @@ def open_cache() -> SemanticCache | None:
     return cache
 
 
+async def has_history(agent, thread_id: str | None) -> bool:
+    """p08 part 4: does this thread already hold messages (so the question is a follow-up)?"""
+    if thread_id is None or agent.checkpointer is None:
+        return False
+    state = await agent.aget_state(run_config(thread_id))
+    return bool(state.values.get("messages"))
+
+
 async def ask_cached(
     agent,
     cache: SemanticCache | None,
@@ -310,23 +323,46 @@ async def ask_cached(
     tenant: str,
     thread_id: str | None = None,
     user_id: str | None = None,
-) -> tuple[str, bool]:
-    """p08 part 2: ask(), with the semantic cache in front. Returns (answer, was_it_a_hit).
+) -> tuple[str, str]:
+    """p08 part 2: ask(), with the semantic cache in front. Returns (answer, cache_status).
 
-    A hit skips the agent entirely: no model call, no search. cache=None = no cache.
+    cache_status: "hit" (agent skipped: no model call, no search), "miss" (agent ran),
+    "bypass" (cache not used), or "off" (cache=None).
     Part 3: tenant = who is asking; only that tenant's cached answers can match.
+    Part 4: a follow-up in a thread bypasses the cache; some answers aren't stored.
     """
+    if cache is None:
+        return await ask(agent, question, thread_id, user_id), "off"
+    reason = why_bypass(question)
+    if reason is None and await has_history(agent, thread_id):
+        reason = "follow_up"
+    if reason is not None:
+        CACHE_EVENTS.labels(result=f"bypass_{reason}").inc()
+        log.info("cache_bypass", reason=reason)
+        return await ask(agent, question, thread_id, user_id), "bypass"
+
     scope = cache_scope(tenant)
-    if cache is not None:
-        hit = await cached_answer(cache, question, scope)
-        if hit is not None:
-            log.info("cache_hit", distance=round(hit[1], 4))
-            return hit[0], True
-    answer = await ask(agent, question, thread_id, user_id)
-    if cache is not None:
-        await store_answer(cache, question, answer, scope)
-        log.info("cache_miss")
-    return answer, False
+    hit = await cached_answer(cache, question, scope)
+    if hit is not None:
+        CACHE_EVENTS.labels(result="hit").inc()
+        log.info("cache_hit", distance=round(hit[1], 4))
+        return hit[0], "hit"
+
+    messages = await ask_messages(agent, question, thread_id, user_id)
+    await maybe_store(cache, question, turn_messages(messages), scope)
+    return messages[-1].text, "miss"
+
+
+async def maybe_store(cache: SemanticCache, question: str, turn: list, scope: CacheScope) -> None:
+    """Part 4: store this turn's answer only if the policy allows it."""
+    reason = why_not_store(turn)
+    if reason is not None:
+        CACHE_EVENTS.labels(result=f"not_stored_{reason}").inc()
+        log.info("cache_not_stored", reason=reason)
+        return
+    await store_answer(cache, question, turn[-1].text, scope)
+    CACHE_EVENTS.labels(result="stored").inc()
+    log.info("cache_stored")
 
 
 async def read_line(text: str) -> str:
@@ -463,19 +499,31 @@ async def running_agent(build=build_agent) -> None:
             user_input = await read_line("\nClaim or question: ")
             if user_input.lower() in ["exit", "quit"]:
                 break
-            if cache is not None:
+            # Part 4: only the first question of a thread uses the cache; later ones are
+            # follow-ups that depend on the conversation.
+            bypass = why_bypass(user_input)
+            if bypass is None and await has_history(agent, thread_id):
+                bypass = "follow_up"
+            use_cache = cache is not None and bypass is None
+            if cache is not None and bypass is not None:
+                print(f"[cache bypassed: {bypass}]")
+            if cache is not None and use_cache:
                 hit = await cached_answer(cache, user_input, scope)
                 if hit is not None:
                     print(f"[cache hit, distance {hit[1]:.3f}]\n{hit[0]}")
                     continue
             message = {"messages": [{"role": "user", "content": user_input}]}
             await run_turn(agent, message, thread_id, user_id)
-            if cache is not None:
-                # The answer the agent just streamed = the last message in the thread.
+            if cache is not None and use_cache:
+                # The answer the agent just streamed = the last messages in the thread.
                 state = await agent.aget_state(run_config(thread_id))
-                last = state.values["messages"][-1]
-                if not state.interrupts and last.type == "ai" and last.content:
-                    await store_answer(cache, user_input, last.content, scope)
+                turn = turn_messages(state.values["messages"])
+                if state.interrupts:
+                    print("[not cached: waiting for approval]")
+                elif reason := why_not_store(turn):
+                    print(f"[not cached: {reason}]")
+                else:
+                    await store_answer(cache, user_input, turn[-1].text, scope)
     get_client().flush()
 
 

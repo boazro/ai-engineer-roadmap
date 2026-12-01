@@ -23,13 +23,28 @@ four tags are all equal to the current ones (CacheScope):
 - doc_version: a hash of the corpus file. New documents = new hash = old answers miss.
   purge_stale_docs() also deletes them right away, instead of waiting for the TTL.
 
-Not handled yet: we cache everything, even answers that depend on the user's memory (part 4).
+Part 4: what NOT to cache (cache_policy). Two kinds of rules:
+- Bypass (no lookup, no store):
+  - follow_up: a follow-up in a conversation. "What about in children?" means something only
+    with the earlier messages, which the cache key doesn't hold.
+  - too_short: fewer than MIN_WORDS words ("hi", "?", "cancer"). Not a claim, so the answer is
+    often wrong (p07 found the agent gives "hi" a VERDICT), and short texts embed close to
+    each other, so they hit each other easily.
+- Don't store (the agent ran; we just don't keep its answer):
+  - uncacheable_tool: the run called a tool outside CACHEABLE_TOOLS. That's an allowlist:
+    remember_fact (writes memory), send_report (side effect), or a SQL tool over live data
+    would all be refused, including tools added later that nobody thought about.
+  - no_search: the answer didn't come from the documents (chit-chat, or "what do you know
+    about me?" answered from the user's memory in the prompt).
+  - bad_format: no "VERDICT: ..." line (an error, a refusal, the model-call limit). Caching a
+    bad answer would repeat it to everyone who asks something similar.
 
 Needs Redis Stack (the search module):  docker compose up -d redis
 """
 
 import hashlib
 import os
+import re
 from dataclasses import asdict, dataclass
 from functools import cache
 
@@ -105,6 +120,42 @@ async def cached_answer(
 
 async def store_answer(cache: SemanticCache, question: str, answer: str, scope: CacheScope) -> None:
     await cache.astore(prompt=question, response=answer, filters=asdict(scope))
+
+
+# --- Part 4: what not to cache -----------------------------------------------------------------
+
+# Tools whose result depends only on the question and the documents (covered by doc_version),
+# and that change nothing. Anything else makes the run uncacheable.
+CACHEABLE_TOOLS = frozenset({"search_papers"})
+MIN_WORDS = 4
+VERDICT_LINE = re.compile(r"^VERDICT:\s*(SUPPORT|CONTRADICT|NOT_ENOUGH_INFO)\b", re.MULTILINE)
+
+
+def turn_messages(messages: list) -> list:
+    """Only this turn: the messages after the last user message."""
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i].type == "human":
+            return messages[i + 1 :]
+    return messages
+
+
+def why_bypass(question: str) -> str | None:
+    """None = may use the cache. Otherwise why not (the follow-up check needs the thread)."""
+    if len(question.split()) < MIN_WORDS:
+        return "too_short"
+    return None
+
+
+def why_not_store(turn: list) -> str | None:
+    """None = safe to cache. Otherwise a short reason (also a metric label, so a fixed list)."""
+    tools = {call["name"] for msg in turn for call in getattr(msg, "tool_calls", None) or []}
+    if tools - CACHEABLE_TOOLS:
+        return "uncacheable_tool"
+    if "search_papers" not in tools:
+        return "no_search"
+    if not turn or turn[-1].type != "ai" or not VERDICT_LINE.search(turn[-1].text):
+        return "bad_format"
+    return None
 
 
 def purge_stale_docs(cache: SemanticCache, current: str) -> int:

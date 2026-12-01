@@ -230,7 +230,7 @@ async def chat(request: Request, response: Response, body: ChatRequest) -> ChatR
         idempotency.start(key, body_fingerprint)
     try:
         async with asyncio.timeout(settings.request_timeout_s):
-            answer, hit = await ask_cached(
+            answer, cache_status = await ask_cached(
                 app.state.agent,
                 app.state.cache,
                 body.question,
@@ -248,9 +248,12 @@ async def chat(request: Request, response: Response, body: ChatRequest) -> ChatR
             idempotency.forget(key)
         raise
     # request_id is added by bind_contextvars in the middleware. Sizes only, not the text.
-    logger.info("chat answered", thread_id=body.thread_id, answer_chars=len(answer), cache_hit=hit)
+    logger.info(
+        "chat answered", thread_id=body.thread_id, answer_chars=len(answer), cache=cache_status
+    )
     # p08 part 2: tell the caller (and us, in curl) whether the answer came from the cache.
-    response.headers["X-Cache"] = "hit" if hit else "miss"
+    # Part 4: hit / miss / bypass / off.
+    response.headers["X-Cache"] = cache_status
     result = ChatResponse(answer=answer, thread_id=body.thread_id)
     if key:
         idempotency.finish(key, result.model_dump())

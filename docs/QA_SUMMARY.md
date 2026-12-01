@@ -679,6 +679,18 @@ Real use of the agent becomes an automatic check that blocks changes that make i
 - Limit today: the server takes one `API_KEY`, so through the API there is only one tenant.
 - Setup: the part 2 index had no tag fields; dropped it once (`FT.DROPINDEX p08_answers DD`) so RedisVL could make it with the new schema.
 
+### Part 4: what not to cache
+- Two kinds of rules (`semantic_cache.py`):
+  - **Bypass** (no lookup, no store): `follow_up` (the thread already has messages: "what about in women?" means nothing without them) and `too_short` (fewer than 4 words: "hi", "?", "cancer").
+  - **Don't store** (the agent ran, we just don't keep the answer): `uncacheable_tool` (any tool outside the allowlist `CACHEABLE_TOOLS = {search_papers}`: `remember_fact`, `send_report`, a SQL tool over live data, or any new tool nobody reviewed), `no_search` (answer not from the documents, e.g. from the user's memory), `bad_format` (no `VERDICT:` line: error, refusal, call limit).
+- **Allowlist, not blocklist:** a new tool is uncacheable until someone decides it's safe. A blocklist would cache the next risky tool by default.
+- Only *this turn's* messages count (`turn_messages`): a memory write earlier in the thread doesn't block caching a later claim.
+- `X-Cache` is now `hit` / `miss` / `bypass` / `off`; new metric `semantic_cache_events_total{result=...}` on `/metrics`.
+- Found on the way: "hi" got a well-formed `VERDICT: CONTRADICT` (the p07 bug), passed every format rule, was stored, and the next "hi" was served the wrong answer from the cache. **Format checks can't catch a wrong answer that looks right.** That's why `too_short` exists, and why part 6 measures quality with the judge.
+- Results: API: claim miss → same claim in a new thread hit (0.04 s); follow-up → bypass; "hi" twice → bypass both times. CLI: "I am an oncologist..." → `remember_fact` → `[not cached: uncacheable_tool]`. 10 pytest tests for the rules (no Redis, no models, run in CI).
+- Trade-off: in a stateful chat only the first message of a thread can use the cache. Stateless calls (no thread_id, like the gate and replay) get the full benefit.
+- Gotcha: a root `uv sync` uninstalls other projects' packages (p05's `psycopg`), so `pytest` failed to collect. Use `uv sync --all-packages` like CI.
+
 ## Terminology
 - **Regression gate:** an automated check that blocks a change if quality drops below a saved baseline.
 - **Baseline:** the saved score of the last accepted version, the thing new runs are compared with.
@@ -944,6 +956,10 @@ Real use of the agent becomes an automatic check that blocks changes that make i
 - **Tag field / filter**: an exact-match field next to the vector; the search only looks at entries whose tags match, like `WHERE` in SQL.
 - **Cache invalidation**: removing or bypassing cached answers that are no longer right (here: TTL, a new key part, and a purge on new documents).
 - **Content hash as version**: a version number computed from the content itself (sha256). It changes on its own whenever the content does.
+- **Bypass**: skip the cache completely (no lookup, no store) for a request it can't answer safely.
+- **Allowlist vs blocklist**: allow only what is listed (safe by default) vs allow everything except what is listed (new things get through).
+- **Side effect**: something a call changes in the world (saves a fact, sends an email). Caching it would skip the change.
+- **Stateful vs stateless request**: depends on earlier messages (a thread) vs stands on its own. Only stateless ones are safe to cache by question alone.
 
 ## Learning resources
 

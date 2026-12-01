@@ -28,6 +28,10 @@ MODEL_FAILURES = Counter(
     "model_call_failures_total", "Model calls that failed (resilience.py)", ["temporary"]
 )
 
+# p08 part 4: what the semantic cache did per question. result is one of: hit, stored,
+# bypass_<reason>, not_stored_<reason> (reasons from semantic_cache.why_not_store).
+CACHE_EVENTS = Counter("semantic_cache_events_total", "Semantic cache outcomes", ["result"])
+
 
 def metrics_text() -> tuple[bytes, str]:
     """The /metrics page: every metric's current value, in Prometheus' text format."""
