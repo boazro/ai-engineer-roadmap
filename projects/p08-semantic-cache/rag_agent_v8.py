@@ -3,6 +3,7 @@ Langfuse tags are now p08-api / p08-cli). Part 2: ask_cached() puts the semantic
 (semantic_cache.py) in front of the agent. Part 3: the cache key also holds the model, the
 prompt version, the tenant and the documents version (cache_scope()). Part 4: some runs
 skip the cache or aren't stored (follow-ups, memory, side effects: see semantic_cache.py).
+Part 7: ask_routed() picks the small or the large model per question (router.py).
 
 What changed from rag_agent_v4.py:
 - build_agent(with_reports=False) leaves out send_report. The API uses it: an HTTP caller has
@@ -60,9 +61,10 @@ from langgraph.store.sqlite.aio import AsyncSqliteStore
 from langgraph.types import Command, Interrupt
 from mcp import Client, StdioServerParameters
 from mcp_tools import load_tools
-from monitoring import CACHE_EVENTS
+from monitoring import CACHE_EVENTS, ROUTES
 from redisvl.extensions.cache.llm import SemanticCache
 from resilience import model_retry
+from router import LARGE, route
 from semantic_cache import (
     CacheScope,
     cached_answer,
@@ -217,6 +219,7 @@ def build_agent(
     checkpointer: BaseCheckpointSaver | None = None,
     store: BaseStore | None = None,
     with_reports: bool = True,
+    model: str | None = None,
 ):
     # The agent doesn't know these tools come from MCP: to it they are ordinary LangChain tools.
     # No checkpointer = stateless (what eval_mcp.py wants: every claim starts from zero).
@@ -236,7 +239,10 @@ def build_agent(
         middleware.append(hitl)
     return create_agent(
         model=ChatOllama(
-            model=settings.ollama_model, base_url=str(settings.ollama_host), temperature=0
+            # p08 part 7: model picks small or large; None = settings.ollama_model.
+            model=model or settings.ollama_model,
+            base_url=str(settings.ollama_host),
+            temperature=0,
         ),
         tools=tools,
         middleware=middleware,
@@ -252,11 +258,14 @@ def run_config(thread_id: str | None = None) -> RunnableConfig:
     # report. session = the thread (Langfuse groups a conversation's traces under it), and the
     # request_id that server.py's middleware put in structlog's contextvars (None in the CLI).
     request_id = structlog.contextvars.get_contextvars().get("request_id")
+    # p08 part 5: a script can bind trace_tags (replay.py: ["p08-eval"]) so its runs are never
+    # exported as production traffic.
+    tags = structlog.contextvars.get_contextvars().get("trace_tags")
     config: RunnableConfig = {
         "callbacks": [langfuse_handler],
         "metadata": {
             "langfuse_trace_name": "chat",
-            "langfuse_tags": ["p08-api"] if request_id else ["p08-cli"],
+            "langfuse_tags": tags or (["p08-api"] if request_id else ["p08-cli"]),
             "request_id": request_id,
         },
     }
@@ -288,10 +297,10 @@ async def ask(
     return (await ask_messages(agent, question, thread_id, user_id))[-1].content
 
 
-def cache_scope(tenant: str) -> CacheScope:
+def cache_scope(tenant: str, model: str | None = None) -> CacheScope:
     """p08 part 3: everything besides the question that this answer depends on."""
     return CacheScope(
-        model=settings.ollama_model,
+        model=model or settings.ollama_model,
         prompt_version=PROMPT_VERSION,
         tenant=tenant,
         doc_version=doc_version(),
@@ -323,6 +332,7 @@ async def ask_cached(
     tenant: str,
     thread_id: str | None = None,
     user_id: str | None = None,
+    model: str | None = None,
 ) -> tuple[str, str]:
     """p08 part 2: ask(), with the semantic cache in front. Returns (answer, cache_status).
 
@@ -341,7 +351,7 @@ async def ask_cached(
         log.info("cache_bypass", reason=reason)
         return await ask(agent, question, thread_id, user_id), "bypass"
 
-    scope = cache_scope(tenant)
+    scope = cache_scope(tenant, model)  # part 7: the routed model's own cached answers
     hit = await cached_answer(cache, question, scope)
     if hit is not None:
         CACHE_EVENTS.labels(result="hit").inc()
@@ -351,6 +361,31 @@ async def ask_cached(
     messages = await ask_messages(agent, question, thread_id, user_id)
     await maybe_store(cache, question, turn_messages(messages), scope)
     return messages[-1].text, "miss"
+
+
+def pick_model(question: str) -> tuple[str, str]:
+    """p08 part 7: (model name, reason). Router off = always the small model."""
+    if not settings.router_enabled:
+        return settings.ollama_model, "router_off"
+    tier, reason = route(question)
+    ROUTES.labels(tier=tier, reason=reason).inc()
+    return (settings.ollama_model_large if tier == LARGE else settings.ollama_model), reason
+
+
+async def ask_routed(
+    agents: dict[str, Any],
+    cache: SemanticCache | None,
+    question: str,
+    tenant: str,
+    thread_id: str | None = None,
+) -> tuple[str, str, str]:
+    """p08 part 7: route, then ask_cached() on that model's agent. (answer, cache, model)."""
+    model, reason = pick_model(question)
+    log.info("routed", model=model, reason=reason)
+    answer, cache_status = await ask_cached(
+        agents[model], cache, question, tenant, thread_id=thread_id, model=model
+    )
+    return answer, cache_status, model
 
 
 async def maybe_store(cache: SemanticCache, question: str, turn: list, scope: CacheScope) -> None:

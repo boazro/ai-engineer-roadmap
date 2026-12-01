@@ -82,10 +82,13 @@ def doc_version(path: str = CORPUS_PATH) -> str:
         return short_hash(f.read())
 
 
-def make_cache(distance_threshold: float | None = None) -> SemanticCache:
-    """One cache index in Redis. Every run with the same name shares the stored answers."""
+def make_cache(distance_threshold: float | None = None, name: str = "p08_answers") -> SemanticCache:
+    """One cache index in Redis. Every run with the same name shares the stored answers.
+
+    Part 5: replay.py uses its own name, so a replay never mixes with real cached answers.
+    """
     return SemanticCache(
-        name="p08_answers",
+        name=name,
         redis_url=settings.redis_url,
         distance_threshold=(
             settings.cache_distance_threshold if distance_threshold is None else distance_threshold

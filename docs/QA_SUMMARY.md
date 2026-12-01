@@ -691,6 +691,31 @@ Real use of the agent becomes an automatic check that blocks changes that make i
 - Trade-off: in a stateful chat only the first message of a thread can use the cache. Stateless calls (no thread_id, like the gate and replay) get the full benefit.
 - Gotcha: a root `uv sync` uninstalls other projects' packages (p05's `psycopg`), so `pytest` failed to collect. Use `uv sync --all-packages` like CI.
 
+### Part 5: replay the logs with and without the cache
+- `replay.py`: the 30 messages exported from Langfuse in p07, oldest first (repeats and typos included), as stateless requests. Cache off vs on, with an empty cache in its own Redis index (`p08_replay`). Runs are tagged `p08-eval` (`trace_tags` contextvar), so they never count as production traffic.
+- Tokens per run come from LangChain's `get_usage_metadata_callback()`. Dollars = Ollama's token counts x Claude list prices (Haiku 5.5 $0.10/$0.50, Sonnet 5.5 $2/$10, Opus 5.5 $4/$20 per 1M in/out). An estimate: we pay $0, and Claude's tokenizer counts differently.
+- Result: 4 hits / 30 (13%), 4 bypassed, agent runs 30 -> 26, tokens 92k -> 78k, **about 15% saved** (Sonnet 5.5: $0.227 -> $0.193 for 30 messages). A hit takes ~0.012 s.
+- **Latency was measured wrong, and we caught it:** pass "on" ran after pass "off", and its *misses* were ~45% faster than the same questions in "off" (median 9.2 s -> 5.1 s) with no cache involved. Ollama reuses work for prompts it just saw, so whatever runs second looks faster. Fix in `replay.py`: each message runs in both modes back to back, alternating which goes first. The fair re-run was stopped (skipped), so `results/replay.json` still holds the biased p50/p95; hit rate, tokens and dollars are not affected.
+- Lesson: in an A/B timing test, the order is a hidden variable. Interleave or randomize.
+
+### Part 6: threshold sweep (savings vs quality)
+- `sweep.py`: run the agent **once** per message (temperature 0), then **simulate** the cache offline at 8 thresholds (0 to 0.3) with the same embeddings and rules as `ask_cached()`. Check: simulated hits at 0.1 = real Redis hits in part 5 (messages 16, 18, 19, 20), exact match.
+- Quality, two ways: **p07's judge** on the answer the user would get, and **verdict flips** (a hit whose VERDICT differs from the agent's own for that question; no judge needed).
+- **Probes** (`probes/v1.json`, 12 hand-written claims): each base claim is cached; a hit for its paraphrase is right, a hit for its opposite or another subject is a false hit by construction.
+- Real traffic: hit rate 7% (0.0) -> 10% (0.02) -> 13% (0.1) -> 20% (0.25); savings 7% -> 22%. Judge pass rate flat at 0.267 (no drop at any threshold). One verdict flip at 0.25: a long statins question got the cached CONTRADICT of a different statins claim, where the agent itself says SUPPORT.
+- Why the judge saw no drop: the logs have no near-opposite claims (the same bias p07 found), and the one false hit replaced an answer the judge already failed. **A flat judge score here means "not tested", not "safe".**
+- **The main result, from the probes:** opposite claims sit at distance 0.022-0.08 (median 0.045), real paraphrases at 0.065-0.221 (median 0.096). In **11 of 12** probes the opposite claim is *closer* than the paraphrase. At 0.05: 0% paraphrase hits but 33% false hits; at 0.1: 58% vs 63%. No threshold gets paraphrases without false hits; only <= 0.02 is safe (exact repeats + case/punctuation changes).
+- Why: embedding models encode the *topic*. "Increases" vs "decreases" barely moves the vector, while rewording the same claim as a question moves it a lot. For claim checking, the one word that matters is the one the embedding ignores.
+
+### Part 7: model routing (small vs large)
+- `router.py`: plain rules, no model call. `multi_part` (more than one `?`, or "and is/does...") and `long` (15+ words) go to large (qwen3:8b); the rest go to small (llama3.2). Off by default (`ROUTER_ENABLED`); `/chat` returns `X-Model`, and Prometheus counts `model_routes_total{tier,reason}`. 4 pytest tests (one caught "??" being counted as two questions).
+- `route_eval.py`: every message answered by **both** models, alternating which goes first (part 5's order effect), and graded by the judge. Four arms are read from the same runs: small, large, routed, and **oracle** (the cheapest model that passes; impossible live, but it shows the ceiling).
+- Result: small 0.30, large **0.93**, routed 0.40, oracle 0.97. Large costs ~31x more ($0.35 vs $0.011 for 30 messages) and is ~4x slower (p50 44 s vs 10 s).
+- The rules were *right when they fired* (3 of 3 sent to large needed it) but missed most hard cases: 20 messages pass only on large, 17 of them short "simple" ones. Surface features (length, number of questions) don't predict whether a 3B model can do claim checking.
+- Per passing answer: small $0.0013, routed $0.0044, large $0.0126. Cheap per answer means little when 70% of the answers are wrong.
+- Caveat: the judge is qwen3:8b, the same model as large (**self-preference**). That can add a few points, but not a 63-point gap.
+- What would work better: a **cascade** (run small, escalate when a check fails, e.g. no search or no VERDICT line) or a classifier trained on these 30 graded pairs. Both need more labeled data than we have; part 8 decides on/off.
+
 ## Terminology
 - **Regression gate:** an automated check that blocks a change if quality drops below a saved baseline.
 - **Baseline:** the saved score of the last accepted version, the thing new runs are compared with.
@@ -960,6 +985,18 @@ Real use of the agent becomes an automatic check that blocks changes that make i
 - **Allowlist vs blocklist**: allow only what is listed (safe by default) vs allow everything except what is listed (new things get through).
 - **Side effect**: something a call changes in the world (saves a fact, sends an email). Caching it would skip the change.
 - **Stateful vs stateless request**: depends on earlier messages (a thread) vs stands on its own. Only stateless ones are safe to cache by question alone.
+- **Replay**: re-running logged requests through a changed system to measure the change on real traffic, without waiting for new users.
+- **Order effect / warm-up bias**: in an A/B timing test, whatever runs second can be faster (caches, loaded models). Fix: interleave or randomize the order.
+- **Threshold sweep**: measure the same metrics at many threshold values, so the choice is read from a table, not guessed.
+- **Offline simulation**: replay the decision logic (here: the cache lookups) on saved data instead of the live system. Cheap; trust it only after checking it against one real run.
+- **Probe set / canaries**: hand-made inputs with known right answers, built to hit a known weak spot (here: opposite claims). Logs alone rarely contain them.
+- **Verdict flip**: a cached answer whose verdict differs from what the system says for this exact question. A judge-free sign of a false hit.
+- **Model routing**: picking which model answers each request, so cheap requests go to a cheap model. Saves on every request, unlike a cache.
+- **Router**: the code that makes that choice (here: rules; also an LLM classifier or a trained classifier). It must cost far less than it saves.
+- **Oracle**: an ideal decision maker that knows the answer in advance (here: which model passes). Not possible live; it gives the upper bound to compare against.
+- **Cascade**: try the small model first; if its answer fails a check, ask the large one. Pays twice on the hard requests.
+- **Self-preference bias**: an LLM judge tends to score answers from its own model higher. Use a different judge model, or keep it in mind when the judge's model is one of the candidates.
+- **Cost per passing answer**: total cost / answers that pass. A fairer comparison than cost alone when quality differs.
 
 ## Learning resources
 

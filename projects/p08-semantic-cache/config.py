@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     cache_distance_threshold: float = Field(default=0.1, ge=0, le=2)
     # A day. Keeps answers from living forever after the documents change.
     cache_ttl_s: int = Field(default=86400, gt=0)
+    # p08 part 7: model routing. Off = every question goes to ollama_model (the small one).
+    router_enabled: bool = False
+    ollama_model_large: str = "qwen3:8b"  # must support tool calling, like ollama_model
 
 
 # api_key has no default, so pyright thinks it's missing here; pydantic reads it from the

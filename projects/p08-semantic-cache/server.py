@@ -39,7 +39,7 @@ from mcp import Client
 from mcp_tools import load_tools
 from monitoring import LATENCY, REQUESTS, metrics_text
 from pydantic import BaseModel, Field
-from rag_agent_v8 import MCP_SERVER, ask_cached, build_agent, open_cache, run_config
+from rag_agent_v8 import MCP_SERVER, ask_routed, build_agent, open_cache, run_config
 from security import RATE_LIMIT, caller_id, limiter, require_api_key
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -66,6 +66,14 @@ async def lifespan(app: FastAPI):
     ):
         tools = await load_tools(client)
         app.state.agent = build_agent(tools, checkpointer, with_reports=False)
+        # p08 part 7: one agent per model the router can pick (they share the checkpointer,
+        # so a thread can move between models). /chat/stream still uses app.state.agent.
+        app.state.agents = {settings.ollama_model: app.state.agent}
+        if settings.router_enabled:
+            large = settings.ollama_model_large
+            app.state.agents[large] = build_agent(
+                tools, checkpointer, with_reports=False, model=large
+            )
         # p08 part 2: the semantic cache in front of /chat (None = off).
         app.state.cache = open_cache()
         logger.info("startup complete: ready for requests")
@@ -230,8 +238,8 @@ async def chat(request: Request, response: Response, body: ChatRequest) -> ChatR
         idempotency.start(key, body_fingerprint)
     try:
         async with asyncio.timeout(settings.request_timeout_s):
-            answer, cache_status = await ask_cached(
-                app.state.agent,
+            answer, cache_status, model = await ask_routed(
+                app.state.agents,
                 app.state.cache,
                 body.question,
                 # Part 3: the tenant is the API key (hashed). Callers never share answers.
@@ -254,6 +262,8 @@ async def chat(request: Request, response: Response, body: ChatRequest) -> ChatR
     # p08 part 2: tell the caller (and us, in curl) whether the answer came from the cache.
     # Part 4: hit / miss / bypass / off.
     response.headers["X-Cache"] = cache_status
+    # Part 7: which model answered (or whose cached answer this is).
+    response.headers["X-Model"] = model
     result = ChatResponse(answer=answer, thread_id=body.thread_id)
     if key:
         idempotency.finish(key, result.model_dump())

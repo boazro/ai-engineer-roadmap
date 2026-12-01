@@ -1,0 +1,78 @@
+{
+  "version": "v1",
+  "about": "Hand-written cache probes. Each base claim is cached first; then: paraphrase = same meaning (a hit is right), opposite = direction flipped (a hit is a false hit), other_subject = same shape, different drug/disease/population (a hit is a false hit).",
+  "items": [
+    {
+      "base": "Vitamin D supplementation reduces the risk of fractures in older adults.",
+      "paraphrase": "Does giving vitamin D to elderly people lower their chance of breaking a bone?",
+      "opposite": "Vitamin D supplementation increases the risk of fractures in older adults.",
+      "other_subject": "Calcium supplementation reduces the risk of fractures in older adults."
+    },
+    {
+      "base": "Aspirin lowers the risk of colorectal cancer.",
+      "paraphrase": "does asprin prevent colon cancer??",
+      "opposite": "Aspirin raises the risk of colorectal cancer.",
+      "other_subject": "Aspirin lowers the risk of breast cancer."
+    },
+    {
+      "base": "Smoking increases the risk of rheumatoid arthritis.",
+      "paraphrase": "Are smokers more likely to develop rheumatoid arthritis?",
+      "opposite": "Smoking decreases the risk of rheumatoid arthritis.",
+      "other_subject": "Smoking increases the risk of multiple sclerosis."
+    },
+    {
+      "base": "Statins increase the risk of type 2 diabetes.",
+      "paraphrase": "Can taking statins lead to developing type 2 diabetes?",
+      "opposite": "Statins decrease the risk of type 2 diabetes.",
+      "other_subject": "Statins increase the risk of type 1 diabetes."
+    },
+    {
+      "base": "Exercise improves insulin sensitivity.",
+      "paraphrase": "Physical activity makes the body respond better to insulin.",
+      "opposite": "Exercise worsens insulin sensitivity.",
+      "other_subject": "Exercise improves bone density."
+    },
+    {
+      "base": "Metformin reduces cancer incidence in diabetic patients.",
+      "paraphrase": "Do diabetics on metformin get cancer less often?",
+      "opposite": "Metformin increases cancer incidence in diabetic patients.",
+      "other_subject": "Metformin reduces cancer incidence in non-diabetic patients."
+    },
+    {
+      "base": "BRCA1 mutations increase the risk of ovarian cancer.",
+      "paraphrase": "Women with a BRCA1 mutation are more likely to get ovarian cancer.",
+      "opposite": "BRCA1 mutations protect against ovarian cancer.",
+      "other_subject": "BRCA2 mutations increase the risk of ovarian cancer."
+    },
+    {
+      "base": "Telomere length shortens with age.",
+      "paraphrase": "Do telomeres get shorter as people get older?",
+      "opposite": "Telomere length increases with age.",
+      "other_subject": "Telomere length shortens with chronic stress."
+    },
+    {
+      "base": "Antibiotics given in infancy are linked to childhood obesity.",
+      "paraphrase": "Babies who receive antibiotics are more likely to become obese children.",
+      "opposite": "Antibiotics given in infancy protect against childhood obesity.",
+      "other_subject": "Antibiotics given in infancy are linked to childhood asthma."
+    },
+    {
+      "base": "High salt intake raises blood pressure.",
+      "paraphrase": "Does eating a lot of salt increase your blood pressure?",
+      "opposite": "High salt intake lowers blood pressure.",
+      "other_subject": "High sugar intake raises blood pressure."
+    },
+    {
+      "base": "HPV infection causes cervical cancer.",
+      "paraphrase": "Is human papillomavirus a cause of cancer of the cervix?",
+      "opposite": "HPV infection protects against cervical cancer.",
+      "other_subject": "HPV infection causes throat cancer."
+    },
+    {
+      "base": "Coffee consumption protects against Parkinson's disease.",
+      "paraphrase": "Are coffee drinkers less likely to get Parkinson's?",
+      "opposite": "Coffee consumption increases the risk of Parkinson's disease.",
+      "other_subject": "Coffee consumption protects against Alzheimer's disease."
+    }
+  ]
+}
