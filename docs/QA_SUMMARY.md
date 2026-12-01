@@ -653,6 +653,32 @@ Real use of the agent becomes an automatic check that blocks changes that make i
 - **Lesson:** a gate is only as good as its test set and its judge. A set drawn from logs has the logs' bias: here, almost no false claims. Fix: add **canary items** (known-false claims that must never get SUPPORT) in a new v2 set.
 
 
+## p08: semantic cache
+
+### Part 1: copy forward
+- p07's code copied in, agent renamed `rag_agent_v8.py`; Langfuse tags are now `p08-api` / `p08-cli` / `p08-eval`. `label.py` and `agreement.py` left out (judge already calibrated). `datasets/v1.json` and `baselines/v1.json` come along to measure quality per threshold.
+
+### Part 2: Redis + SemanticCache
+- `semantic_cache.py`: RedisVL `SemanticCache` on the Redis Stack container from the root `docker-compose.yml` (`docker compose up -d redis`). Embeddings from Ollama's `nomic-embed-text` (the model the RAG already uses): nothing new to download, $0.
+- `ask_cached()` in `rag_agent_v8.py`: check the cache first; hit = return the saved answer, skip the agent. Miss = run the agent, store (question, answer). Used by `POST /chat` (response header `X-Cache: hit|miss`) and the CLI. `CACHE_ENABLED=false` turns it off. `/chat/stream` is not cached yet.
+- Settings: `CACHE_DISTANCE_THRESHOLD=0.1` (cosine distance, i.e. similarity >= 0.9), `CACHE_TTL_S=86400`.
+- Result through the API: miss **20.2 s** -> hit **0.02 s** (about 1000x faster, 0 model calls).
+- **The danger, live:** distance to the stored claim was 0.051 for a paraphrase but only **0.022 for the opposite claim** ("increases" instead of "reduces"). The opposite claim got the cached SUPPORT answer. One word that flips the meaning barely moves the embedding, so no threshold can separate these two. Part 6 measures how often this happens; later parts limit what is cached.
+- Setup gotcha: a new worktree has no `chroma_db/` or `data/local/` (git-ignored); copied from the p07 worktree.
+
+### Part 3: the cache key (scope)
+- A hit must match everything the answer depends on, not only the question. Each entry is stored with 4 **tags**; a lookup searches only entries whose 4 tags all equal the current ones (`CacheScope`, a RedisVL `filter_expression`):
+  - `model`: another model gives other answers.
+  - `prompt_version`: sha256 of all prompt templates (`PROMPT_VERSION`). A hash can't be forgotten, unlike a version number you bump by hand.
+  - `tenant`: API key hash (`caller_id`) in `/chat`, user id in the CLI. One tenant never gets another's answer.
+  - `doc_version`: sha256 of `corpus.jsonl`. New documents = old answers miss.
+- **Invalidation:** `purge_stale_docs()` runs at startup and deletes entries with another `doc_version` (logged as `cache_ready purged_stale=N`). TTL (1 day) covers the rest.
+- Demo (`semantic_cache.py`): same scope HIT; other model, edited prompt, other tenant, new documents all MISS; purge removed the old entry.
+- Through the API: llama3.2 miss 15.4 s → hit 0.015 s; restart with `OLLAMA_MODEL=qwen3:8b` → **miss** (59 s), then its own hit. Tag values with `:`, `.`, `@`, `/` checked (they still hit).
+- Trade-off: every key part splits the cache, so the hit rate drops. Per-tenant answers are right for privacy; for public documents with no personal data, sharing across tenants would save more.
+- Limit today: the server takes one `API_KEY`, so through the API there is only one tenant.
+- Setup: the part 2 index had no tag fields; dropped it once (`FT.DROPINDEX p08_answers DD`) so RedisVL could make it with the new schema.
+
 ## Terminology
 - **Regression gate:** an automated check that blocks a change if quality drops below a saved baseline.
 - **Baseline:** the saved score of the last accepted version, the thing new runs are compared with.
@@ -904,6 +930,22 @@ Real use of the agent becomes an automatic check that blocks changes that make i
 - **Session (Langfuse)**: traces grouped together, here all traces of one conversation (thread).
 - **ECS Fargate / Express Mode**: AWS's simpler container service (not Kubernetes); Express Mode makes the URL, load balancer and scaling from one image. Billed per hour of CPU/RAM.
 
+### Caching
+- **Semantic cache**: a cache keyed by the *meaning* of the question (its embedding), not its exact text. A close-enough question gets the saved answer.
+- **Cache hit / miss**: the answer was found in the cache / wasn't, so the real work (the agent) ran.
+- **Cosine distance**: 1 - cosine similarity. 0 = same direction (same meaning), larger = less alike. RedisVL's threshold is a distance.
+- **Distance threshold**: the largest distance that still counts as a hit. Smaller = stricter: fewer hits, fewer wrong answers.
+- **False hit**: a hit for a question that needs a different answer (e.g. "increases" vs "reduces"). Worse than no cache: wrong and fast.
+- **TTL (time to live)**: how long an entry is kept before it expires on its own.
+- **Redis Stack**: Redis plus extra modules; the search module gives it vector search, which RedisVL needs.
+- **RedisVL**: Redis's Python library for vector search; `SemanticCache` is its ready-made LLM cache.
+- **Cache key / scope**: everything that must match for a hit. Here: the question's meaning + model + prompt version + tenant + documents version.
+- **Tenant**: one customer (or API key) whose data must stay apart from others'. **Multi-tenant**: many of them share one system.
+- **Tag field / filter**: an exact-match field next to the vector; the search only looks at entries whose tags match, like `WHERE` in SQL.
+- **Cache invalidation**: removing or bypassing cached answers that are no longer right (here: TTL, a new key part, and a purge on new documents).
+- **Content hash as version**: a version number computed from the content itself (sha256). It changes on its own whenever the content does.
+
 ## Learning resources
 
 - **[EasyCode](https://www.youtube.com/@easycodehq)** (YouTube channel): short videos that explain AI models in simple terms.
+- **[Semantic caching with RedisVL](https://www.youtube.com/watch?v=f5p-Ey9n7tY)** (YouTube video): source for p08, semantic caching and `SemanticCache`.
