@@ -1,6 +1,5 @@
 """p10 part 3: app-orchestrated. Our code runs fixed steps; the model fills in two of them."""
 
-import sys
 import time
 
 from db import run_query
@@ -53,8 +52,8 @@ def ask(question: str) -> dict:
 
 
 if __name__ == "__main__":
-    questions = [" ".join(sys.argv[1:])] if sys.argv[1:] else [q["question"] for q in QUESTIONS]
-    for question in questions:
+    for q in QUESTIONS:
+        question = q["question"]
         out = ask(question)
         print(f"\nQ: {question}")
         for call in out["tool_calls"]:

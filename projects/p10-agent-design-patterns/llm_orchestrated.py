@@ -1,7 +1,6 @@
 """p10 part 1: LLM-orchestrated. The model picks the tools and the order."""
 
 import os
-import sys
 import time
 
 from db import run_query, schema_text
@@ -55,8 +54,8 @@ def ask(agent, question: str) -> dict:
 
 if __name__ == "__main__":
     agent = build_agent()
-    questions = [" ".join(sys.argv[1:])] if sys.argv[1:] else [q["question"] for q in QUESTIONS]
-    for question in questions:
+    for q in QUESTIONS:
+        question = q["question"]
         out = ask(agent, question)
         print(f"\nQ: {question}")
         for call in out["tool_calls"]:
