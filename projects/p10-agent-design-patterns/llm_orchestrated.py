@@ -1,10 +1,4 @@
-"""p10 part 1: LLM-orchestrated. The model runs the loop and decides every step.
-
-It gets two tools and a goal. It chooses whether to read the schema, writes the SQL itself,
-reads errors and decides when to stop. Our code only starts it and reads the result.
-
-    uv run --package p10-agent-design-patterns python projects/p10-agent-design-patterns/llm_orchestrated.py
-"""  # noqa: E501
+"""p10 part 1: LLM-orchestrated. The model picks the tools and the order."""
 
 import os
 import sys
@@ -40,13 +34,11 @@ def run_sql(sql: str) -> str:
 
 
 def build_agent():
-    # reasoning=False: no <think> text from qwen3; faster, and the same for both versions.
-    model = ChatOllama(model=MODEL, temperature=0, reasoning=False)
+    model = ChatOllama(model=MODEL, temperature=0, reasoning=False)  # no <think>: faster
     return create_agent(model=model, tools=[get_schema, run_sql], system_prompt=SYSTEM_PROMPT)
 
 
 def ask(agent, question: str) -> dict:
-    """Run one question. Returns the answer plus what it cost: model calls, tool calls, tokens."""
     start = time.perf_counter()
     result = agent.invoke({"messages": [{"role": "user", "content": question}]})
     seconds = time.perf_counter() - start
@@ -54,7 +46,7 @@ def ask(agent, question: str) -> dict:
     tool_calls = [c for m in ai_msgs for c in m.tool_calls]
     return {
         "answer": ai_msgs[-1].content,
-        "llm_calls": len(ai_msgs),  # one AI message = one model call
+        "llm_calls": len(ai_msgs),
         "tool_calls": [f"{c['name']}({c['args']})" for c in tool_calls],
         "tokens": sum((m.usage_metadata or {}).get("total_tokens", 0) for m in ai_msgs),
         "seconds": round(seconds, 1),

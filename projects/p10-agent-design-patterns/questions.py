@@ -1,5 +1,4 @@
-"""p10: the test questions both versions answer. "expect" is checked against the DB by hand:
-the answer is right if it contains every expected string (case-insensitive)."""
+"""p10: test questions; an answer is right if it contains every "expect" string."""
 
 QUESTIONS = [
     {"question": "Which artist has the most albums?", "expect": ["Iron Maiden"]},
