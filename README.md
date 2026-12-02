@@ -9,7 +9,7 @@
 A [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/) monorepo: one lockfile, one virtual environment, one folder per project. See [docs/architecture.md](docs/architecture.md) for the rules.
 
 ```
-├── projects/        # one self-contained folder per project, each a copy of the previous one (p00 … p09)
+├── projects/        # one self-contained folder per project, each a copy of the previous one (p00 … p10)
 ├── apps/            # deployable services (api, web), from Project 6
 ├── data/documents/  # shared PDFs used by all projects (committed)
 ├── docs/            # architecture and ADRs
@@ -43,6 +43,7 @@ New project? Copy the previous one forward (the `cp` command is in each project'
 | 7 | [Evals from logs](projects/p07-evals-from-logs) | |
 | 8 | [Semantic cache](projects/p08-semantic-cache) | |
 | 9 | [LoRA fine-tuning](projects/p09-finetune-lora) | ⏸️ TBD: postponed for now |
+| 10 | [Agent design patterns](projects/p10-agent-design-patterns) | 🟡 Setup: topic menu in README |
 
 ---
 
