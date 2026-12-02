@@ -1,5 +1,7 @@
 # Project 9: Fine-tuning, LoRA from base model to benchmark
 
+**Status:** ⏸️ TBD, postponed for now.
+
 **Goal:** Fine-tune a small model for text-to-SQL and benchmark it against the base model and Claude.
 
 **Builds on:** p05, p07

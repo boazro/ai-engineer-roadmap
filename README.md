@@ -42,7 +42,7 @@ New project? Copy the previous one forward (the `cp` command is in each project'
 | 6 | [Production deploy](projects/p06-production-deploy) | ✅ Runs on local Kubernetes at $0: health probes and graceful shutdown, Bearer auth + rate limit, JSON logs, retries with backoff, Prometheus alerts (image 10.2 GB → 2.25 GB). CI/CD and rollouts skipped |
 | 7 | [Evals from logs](projects/p07-evals-from-logs) | |
 | 8 | [Semantic cache](projects/p08-semantic-cache) | |
-| 9 | [LoRA fine-tuning](projects/p09-finetune-lora) | |
+| 9 | [LoRA fine-tuning](projects/p09-finetune-lora) | ⏸️ TBD: postponed for now |
 
 ---
 
