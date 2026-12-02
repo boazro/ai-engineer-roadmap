@@ -1,6 +1,7 @@
 """p10 part 2: structured output. The model must return a SqlQuery object, not free text."""
 
 import os
+from typing import cast
 
 from db import run_query, schema_text
 from dotenv import load_dotenv
@@ -27,12 +28,13 @@ writer = ChatOllama(model=MODEL, temperature=0, reasoning=False).with_structured
 
 def write_sql(question: str, feedback: str = "") -> SqlQuery:
     """feedback: the last failed SQL and its error, so the model can fix it."""
-    return writer.invoke(
+    reply = writer.invoke(
         [
             {"role": "system", "content": SQL_PROMPT.format(schema=schema_text())},
             {"role": "user", "content": f"{question}\n\n{feedback}".strip()},
         ]
     )
+    return cast(SqlQuery, reply)  # typed as dict | BaseModel; it's always a SqlQuery here
 
 
 if __name__ == "__main__":
