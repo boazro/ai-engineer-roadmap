@@ -6,7 +6,7 @@ This is a learning repository, so it favors simplicity over reuse: each project 
 
 | Folder | What lives there | Rule |
 |---|---|---|
-| `projects/` | One folder per roadmap project (`p00` ... `p09`) | Self-contained: a few flat scripts (`agent.py`, `ingest.py`, `eval.py`, ...) and its own `pyproject.toml` |
+| `projects/` | One folder per roadmap project (`p00` ... `p10`) | Self-contained: a few flat scripts (`agent.py`, `ingest.py`, `eval.py`, ...) and its own `pyproject.toml` |
 | `apps/` | Deployable services (`api`, `web`) | From Project 6: a copy of the latest agent, packaged to ship |
 | `data/documents/` | Shared source documents (PDFs) used by several projects | Committed; load with a path relative to the script |
 | `data/local/` | Large or private files | Gitignored |

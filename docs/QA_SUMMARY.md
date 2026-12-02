@@ -716,7 +716,54 @@ Real use of the agent becomes an automatic check that blocks changes that make i
 - Caveat: the judge is qwen3:8b, the same model as large (**self-preference**). That can add a few points, but not a 63-point gap.
 - What would work better: a **cascade** (run small, escalate when a check fails, e.g. no search or no VERDICT line) or a classifier trained on these 30 graded pairs. Both need more labeled data than we have; part 8 decides on/off.
 
+## p10: agent design patterns
+
+Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app-orchestrated**, then compared.
+
+### Part 1: LLM-orchestrated baseline
+- `llm_orchestrated.py`: `create_agent` with two tools, `get_schema` and `run_sql`. The model decides the order, writes the SQL and decides when to stop. `db.py` is p05's `sql_tool.py` without PII, injection and approval checks (not what p10 teaches).
+- 6/6 right, 3 LLM calls and ~1,350 tokens per question. Once it skipped the schema, guessed a wrong table name, read the error and fixed it (4 calls). Recovery is free, but you can't know the path ahead.
+
+### Part 2: structured output
+- `structured.py`: `model.with_structured_output(SqlQuery)` returns a Pydantic object (`sql`, `tables`), not text. Ollama gets the JSON schema and limits the output to it, so there are no ```` ```sql ```` fences to strip (p05 needed a regex).
+- 6/6 right rows, 1 LLM call per question, ~3 s each. The `tables` field can be logged or checked by code, which helps with audit.
+
+### Part 3: app-orchestrated
+- `app_orchestrated.py`: code runs write SQL (structured, part 2) → run → retry once with the error → answer in one sentence. Fixed "Sorry" reply if both tries fail.
+- 6/6 right, always 2 LLM calls, ~380 tokens and ~3 s per question vs ~1,350 tokens and ~5 s for the agent. Agent calls re-send tool definitions and the whole history; each app step sends only what it needs.
+- Tokens counted with `get_usage_metadata_callback()` (structured output hides the raw message, so `usage_metadata` isn't on the result).
+
+### Part 4: side-by-side comparison
+- `compare.py`: 6 questions × 3 rounds, both versions, one warm-up call so model loading doesn't count. Table in `results/compare.md`.
+- Both 18/18. Agent: 3.2 calls (3-4), 1,407 tokens, 5.0 s. App: 2 calls, 377 tokens, 2.9 s (~3.7x fewer tokens, ~1.7x faster).
+- At temperature 0 the agent repeats its path for the same question (the customers question always took 4 calls); the path differs between questions and can't be known ahead.
+
+### Part 5: testing and failures
+- `tests/test_patterns.py`: 4 tests, no model or DB, 0.7 s. App: swap `write_sql`/`run_query`/`answer` for plain functions and test our logic (2 calls, retry gets the error, gives up after 2). Agent: a fake chat model needs every turn scripted (tool call ids too), and the test only proves the loop runs the script.
+- `failures.py`: DB down: agent tries once and says the DB is down; app tries twice and returns a generic "Sorry". Off-topic ("weather in Paris"): agent doesn't query and explains; app is forced to write SQL and returns `SELECT 'No weather data available'`.
+- Lesson: an app-orchestrated flow only handles cases its code and schema allow. Give the model a way out (e.g. `can_answer: bool`) and branch on it in code.
+
+### Q&A
+- **How does constrained decoding work?** At each token the server removes the tokens that would break the schema, then picks from the rest (after `{` only `"` is allowed; after `"tables": ` only `[`). It guarantees the shape, not the content: the SQL can still be wrong, so the guard is still needed. "Reply in JSON" in a prompt is only a request; this is enforced.
+- **Why `SqlQuery` has `sql` and `tables`?** `sql` is the only thing the next step needs. `tables` shows what an extra field buys: logging, a cheap check, seeing the model's intent. It's only what the model *says*, so security stays in the guard. Every field is more output and one more chance to be wrong, so keep only what code uses.
+- **Structured vs free text, in code:** `query.sql` instead of `re.search(r"```sql ...```")`. The regex breaks when the model changes its wording.
+- **How does `app_orchestrated.py` run?** `write_sql` (model) → `run_query` (code) → on error, code decides to retry once with the failed SQL and error as `feedback` → `answer` (model). Two failures: fixed "Sorry", no model call. `ask()` returns the same dict as part 1 so part 4 can compare them.
+- **So app-orchestrated is better?** For this task, yes: the steps are known ahead. It's cheaper, predictable, testable and auditable. The agent wins when the steps depend on the question (several queries, new tools, smarter recovery). Rule: known steps → code runs them; unknown steps → the model does. Usually mixed: code owns the skeleton, with one model-decided step inside (e.g. a router). Our 6 questions are simple, which favours the app version.
+
+### Part 6: pros and cons
+- App-orchestrated wins on cost, speed, predictability, testing, audit and HITL (a plain `if`). LLM-orchestrated wins on recovery and unplanned input.
+- Rule of thumb: known steps → app-orchestrated (most production features); steps that depend on what the model finds → agent loop. Common mix: code owns the outer flow, the model chooses inside one step, and the schema gives it a way out (`can_answer: bool`).
+
 ## Terminology
+- **Hybrid orchestration:** code owns the outer flow and the model gets freedom only inside one step.
+- **Fake model (test double):** a stand-in for the LLM that returns fixed replies, so tests run fast and give the same result every time.
+- **Monkeypatch:** pytest's way to swap a function or value for one test and put it back afterwards.
+- **Warm-up call:** one throwaway call before measuring, so the time to load the model isn't counted in the first result.
+- **Bounded retry:** try again a fixed number of times (here 2), feeding the error back; then stop with a known reply instead of looping.
+- **Structured output:** the model returns data that fits a schema (here a Pydantic class), so code can use the fields directly instead of parsing text.
+- **Constrained decoding:** the model server only allows tokens that keep the output valid for the schema; Ollama does this when given a JSON schema.
+- **LLM-orchestrated (agent loop):** the model picks the next step each turn (which tool, with what input, or stop). Flexible, but the path and cost change from run to run.
+- **App-orchestrated (workflow):** your code fixes the steps; the model fills in one step, usually with structured output. Predictable and easy to test, but it can only do what the code planned.
 - **Regression gate:** an automated check that blocks a change if quality drops below a saved baseline.
 - **Baseline:** the saved score of the last accepted version, the thing new runs are compared with.
 - **Tolerance:** how much drop counts as noise, not a regression. Too tight: the gate fails at random and gets switched off; too loose: real regressions get through.

@@ -1,0 +1,20 @@
+[project]
+name = "p10-agent-design-patterns"
+version = "0.1.0"
+description = "Project 10: Agent design patterns, app- vs LLM-orchestrated tool use"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Add this project's own dependencies here (copy-forward: see docs/architecture.md).
+dependencies = [
+    "langchain>=1.0",
+    "langchain-ollama>=0.3.10",
+    "langgraph>=1.0",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.0",
+    "python-dotenv>=1.2.1",
+    "sqlglot>=26.0",
+]
+
+[tool.uv]
+# Plain scripts, not an installable package.
+package = false

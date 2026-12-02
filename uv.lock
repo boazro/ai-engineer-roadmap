@@ -21,6 +21,7 @@ members = [
     "p07-evals-from-logs",
     "p08-semantic-cache",
     "p09-finetune-lora",
+    "p10-agent-design-patterns",
 ]
 
 [[package]]
@@ -2052,6 +2053,31 @@ requires-dist = [
 name = "p09-finetune-lora"
 version = "0.1.0"
 source = { virtual = "projects/p09-finetune-lora" }
+
+[[package]]
+name = "p10-agent-design-patterns"
+version = "0.1.0"
+source = { virtual = "projects/p10-agent-design-patterns" }
+dependencies = [
+    { name = "langchain" },
+    { name = "langchain-ollama" },
+    { name = "langgraph" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic" },
+    { name = "python-dotenv" },
+    { name = "sqlglot" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "langchain", specifier = ">=1.0" },
+    { name = "langchain-ollama", specifier = ">=0.3.10" },
+    { name = "langgraph", specifier = ">=1.0" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "pydantic", specifier = ">=2.0" },
+    { name = "python-dotenv", specifier = ">=1.2.1" },
+    { name = "sqlglot", specifier = ">=26.0" },
+]
 
 [[package]]
 name = "packaging"
