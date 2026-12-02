@@ -22,10 +22,10 @@ Legend: ✅ covered · 🟡 partly covered · ❌ not covered
 
 | Topic | Source | In repo? | Learn first |
 |---|---|---|---|
-| App-orchestrated tool use (code owns the flow, LLM is one step with structured output) | S3 | 🟡 p05 `sql_agent.py` and p04 `graph_by_hand.py` come close | Pydantic / JSON Schema structured output |
+| App-orchestrated tool use (code owns the flow, LLM is one step with structured output) | S3 | ✅ p10 `app_orchestrated.py` | Pydantic / JSON Schema structured output |
 | LLM-orchestrated tool use (agent loop picks tools) | S3 | ✅ p00–p04 (`create_agent`) | — |
-| Pros and cons: testability, cost, HITL, audit, recovery | S3 | ❌ never compared side by side | — |
-| Structured Output pattern | S3 | 🟡 | Pydantic |
+| Pros and cons: testability, cost, HITL, audit, recovery | S3 | ✅ p10 parts 4–6 (`compare.py`, tests, `failures.py`) | — |
+| Structured Output pattern | S3 | ✅ p10 `structured.py` | Pydantic |
 
 ### 2. AI threats and attacks (OWASP LLM Top 10)
 

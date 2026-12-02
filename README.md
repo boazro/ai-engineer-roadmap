@@ -43,7 +43,7 @@ New project? Copy the previous one forward (the `cp` command is in each project'
 | 7 | [Evals from logs](projects/p07-evals-from-logs) | |
 | 8 | [Semantic cache](projects/p08-semantic-cache) | |
 | 9 | [LoRA fine-tuning](projects/p09-finetune-lora) | ⏸️ TBD: postponed for now |
-| 10 | [Agent design patterns](projects/p10-agent-design-patterns) | 🟡 Setup: topic menu in README |
+| 10 | [Agent design patterns](projects/p10-agent-design-patterns) | ✅ Topic 1: same text-to-SQL both ways, both 18/18; app-orchestrated uses ~3.7x fewer tokens and is easy to unit test, the agent handles unplanned cases better. Topics 2–9 open |
 
 ---
 

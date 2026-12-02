@@ -1,12 +1,16 @@
 # Project 10: Agent design patterns
 
-**Status:** 🟡 In progress. Topic picked: **1. App- vs LLM-orchestrated**.
+**Status:** ✅ Topic 1 done (App- vs LLM-orchestrated). Topics 2–9 are open for later.
+
+## TL;DR
+
+Same text-to-SQL task built both ways. Both 18/18 right. Code-driven (app-orchestrated): 2 LLM calls, ~3.7x fewer tokens, ~1.7x faster, easy to unit test. Model-driven (LLM-orchestrated): handles cases nobody planned for (DB down, off-topic) better. Default to app-orchestrated for known tasks; use an agent loop only where the steps can't be known ahead.
 
 **Goal:** Learn the common ways to wire an LLM into an app, and know when to pick each one.
 
 **Builds on:** p04 (`graph_by_hand.py`, HITL), p05 (`sql_agent.py`, Chinook DB). Source: [docs/further-topics.md](../../docs/further-topics.md), section 1.
 
-**Done when:** the chosen topic is built in small parts and its results table is filled in.
+**Done when:** the chosen topic is built in small parts and its results table is filled in. ✅
 
 ## Main idea
 
@@ -48,7 +52,7 @@ Same task both ways: answer a question about the Chinook music store (from p05) 
 | 3 ✅ | `app_orchestrated.py`: our code runs fixed steps, the model writes the SQL | The model skipping steps or looping |
 | 4 ✅ | `compare.py`: both on the same questions: right answers, LLM calls, tokens, time | Picking a pattern by taste |
 | 5 ✅ | Tests with a fake model, and failure cases (bad SQL, DB down) | Not knowing which version is easier to test and recover |
-| 6 | Pros and cons table, and when to use each | Forgetting the lesson |
+| 6 ✅ | Pros and cons table, and when to use each | Forgetting the lesson |
 
 Shared files: `db.py` (schema, guard, run query; slimmed from p05 `sql_tool.py`), `sql_guard.py` (copied from p05), `questions.py` (6 questions with answers checked in the DB).
 
@@ -118,6 +122,25 @@ Same accuracy; the app version uses ~3.7x fewer tokens and is ~1.7x faster. At t
 | "What is the weather in Paris?" | No query; says the DB has no weather data | Forced to write SQL: `SELECT 'No weather data available'` |
 
 The agent handles the unplanned cases better: it can stop and explain. The app only does what its code planned; the model had no way to say "not a DB question", so it bent SQL into an answer. Fix for the app: add a field such as `can_answer: bool` to `SqlQuery` and a branch in code.
+
+### Part 6: pros and cons
+
+| | LLM-orchestrated (agent loop) | App-orchestrated (workflow) |
+|---|---|---|
+| Cost | ❌ 3-4 calls, ~1,400 tokens: each call re-sends tools and history | ✅ 2 calls, ~380 tokens |
+| Speed | ❌ ~5 s | ✅ ~2.9 s |
+| Predictable | ❌ path known only after the run | ✅ same steps every time |
+| Testing | ❌ must script every model turn; tests the loop, not the choices | ✅ swap functions, test our own logic |
+| Audit | 🟡 read the message history | ✅ each step is a line of code; structured fields (`tables`) can be logged |
+| Recovery | ✅ reads errors and adapts (wrong table, DB down) | 🟡 only the retries we wrote (`MAX_TRIES`) |
+| Unplanned input | ✅ can stop and explain ("no weather table") | ❌ forced down the planned path (`SELECT 'No weather data'`) |
+| HITL | 🟡 needs `interrupt()` inside a tool (p04, p05) | ✅ a plain `if` before the risky step |
+
+**When to use which**
+
+- **App-orchestrated:** the steps are known (text-to-SQL, extract → validate → save, RAG answer). Most production features.
+- **LLM-orchestrated:** the steps depend on what the model finds (research, debugging, many tools, open questions).
+- **Mix (common in practice):** code owns the outer flow; let the model choose only inside one step, and give it a way out in the schema (`can_answer: bool`) so it isn't forced down the wrong path.
 
 ## Run
 

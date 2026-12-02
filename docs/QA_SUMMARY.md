@@ -743,7 +743,19 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - `failures.py`: DB down: agent tries once and says the DB is down; app tries twice and returns a generic "Sorry". Off-topic ("weather in Paris"): agent doesn't query and explains; app is forced to write SQL and returns `SELECT 'No weather data available'`.
 - Lesson: an app-orchestrated flow only handles cases its code and schema allow. Give the model a way out (e.g. `can_answer: bool`) and branch on it in code.
 
+### Q&A
+- **How does constrained decoding work?** At each token the server removes the tokens that would break the schema, then picks from the rest (after `{` only `"` is allowed; after `"tables": ` only `[`). It guarantees the shape, not the content: the SQL can still be wrong, so the guard is still needed. "Reply in JSON" in a prompt is only a request; this is enforced.
+- **Why `SqlQuery` has `sql` and `tables`?** `sql` is the only thing the next step needs. `tables` shows what an extra field buys: logging, a cheap check, seeing the model's intent. It's only what the model *says*, so security stays in the guard. Every field is more output and one more chance to be wrong, so keep only what code uses.
+- **Structured vs free text, in code:** `query.sql` instead of `re.search(r"```sql ...```")`. The regex breaks when the model changes its wording.
+- **How does `app_orchestrated.py` run?** `write_sql` (model) → `run_query` (code) → on error, code decides to retry once with the failed SQL and error as `feedback` → `answer` (model). Two failures: fixed "Sorry", no model call. `ask()` returns the same dict as part 1 so part 4 can compare them.
+- **So app-orchestrated is better?** For this task, yes: the steps are known ahead. It's cheaper, predictable, testable and auditable. The agent wins when the steps depend on the question (several queries, new tools, smarter recovery). Rule: known steps → code runs them; unknown steps → the model does. Usually mixed: code owns the skeleton, with one model-decided step inside (e.g. a router). Our 6 questions are simple, which favours the app version.
+
+### Part 6: pros and cons
+- App-orchestrated wins on cost, speed, predictability, testing, audit and HITL (a plain `if`). LLM-orchestrated wins on recovery and unplanned input.
+- Rule of thumb: known steps → app-orchestrated (most production features); steps that depend on what the model finds → agent loop. Common mix: code owns the outer flow, the model chooses inside one step, and the schema gives it a way out (`can_answer: bool`).
+
 ## Terminology
+- **Hybrid orchestration:** code owns the outer flow and the model gets freedom only inside one step.
 - **Fake model (test double):** a stand-in for the LLM that returns fixed replies, so tests run fast and give the same result every time.
 - **Monkeypatch:** pytest's way to swap a function or value for one test and put it back afterwards.
 - **Warm-up call:** one throwaway call before measuring, so the time to load the model isn't counted in the first result.
