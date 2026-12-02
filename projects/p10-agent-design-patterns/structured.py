@@ -23,13 +23,14 @@ class SqlQuery(BaseModel):
     tables: list[str] = Field(description="The tables the query reads")
 
 
-def write_sql(question: str) -> SqlQuery:
+def write_sql(question: str, feedback: str = "") -> SqlQuery:
+    """feedback: the last failed SQL and its error, so the model can fix it."""
     model = ChatOllama(model=MODEL, temperature=0, reasoning=False)
     writer = model.with_structured_output(SqlQuery)
     return writer.invoke(
         [
             {"role": "system", "content": SQL_PROMPT.format(schema=schema_text())},
-            {"role": "user", "content": question},
+            {"role": "user", "content": f"{question}\n\n{feedback}".strip()},
         ]
     )
 

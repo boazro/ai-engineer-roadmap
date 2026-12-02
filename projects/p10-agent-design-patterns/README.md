@@ -45,7 +45,7 @@ Same task both ways: answer a question about the Chinook music store (from p05) 
 |---|---|---|
 | 1 ✅ | `llm_orchestrated.py`: the model gets 2 tools and runs the loop | Comparing against a guess instead of a working baseline |
 | 2 ✅ | `structured.py`, structured output: a Pydantic class the model must fill | Parsing free text and failing on fences or chatter |
-| 3 | `app_orchestrated.py`: our code runs fixed steps, the model writes the SQL | The model skipping steps or looping |
+| 3 ✅ | `app_orchestrated.py`: our code runs fixed steps, the model writes the SQL | The model skipping steps or looping |
 | 4 | `compare.py`: both on the same questions: right answers, LLM calls, tokens, time | Picking a pattern by taste |
 | 5 | Tests with a fake model, and failure cases (bad SQL, DB down) | Not knowing which version is easier to test and recover |
 | 6 | Pros and cons table, and when to use each | Forgetting the lesson |
@@ -76,6 +76,19 @@ What the model chose: 5 times schema → SQL → answer. Once ("How many custome
 | Time | 17 s for all 6 (~3 s each) |
 
 `tables` is an extra field we get for free: code can log it or check it (the script warns if a table isn't in the DB). Part 3 builds the full pipeline on top of `write_sql()`.
+
+### Part 3: app-orchestrated
+
+`app_orchestrated.py`: fixed steps in our code: `write_sql()` (part 2) → `run_query()` → if error, retry once with the error → `answer()` writes one sentence from the rows. If both tries fail, a fixed "Sorry" reply, with no extra call.
+
+| Result | LLM-orchestrated (part 1) | App-orchestrated |
+|---|---|---|
+| Right answers | 6/6 | 6/6 |
+| LLM calls per question | 3 (once 4) | 2 |
+| Tokens per question | ~1,350 | ~380 |
+| Time per question | ~5 s | ~3 s |
+
+~3.5x fewer tokens: each agent call re-sends the tool definitions and the whole conversation; here each call gets only what its step needs (schema ~265 tokens, rows ~45). The retry never fired on these 6 questions; part 5 forces failures to test it.
 
 ## Run
 

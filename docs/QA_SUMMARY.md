@@ -728,7 +728,13 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - `structured.py`: `model.with_structured_output(SqlQuery)` returns a Pydantic object (`sql`, `tables`), not text. Ollama gets the JSON schema and limits the output to it, so there are no ```` ```sql ```` fences to strip (p05 needed a regex).
 - 6/6 right rows, 1 LLM call per question, ~3 s each. The `tables` field can be logged or checked by code, which helps with audit.
 
+### Part 3: app-orchestrated
+- `app_orchestrated.py`: code runs write SQL (structured, part 2) → run → retry once with the error → answer in one sentence. Fixed "Sorry" reply if both tries fail.
+- 6/6 right, always 2 LLM calls, ~380 tokens and ~3 s per question vs ~1,350 tokens and ~5 s for the agent. Agent calls re-send tool definitions and the whole history; each app step sends only what it needs.
+- Tokens counted with `get_usage_metadata_callback()` (structured output hides the raw message, so `usage_metadata` isn't on the result).
+
 ## Terminology
+- **Bounded retry:** try again a fixed number of times (here 2), feeding the error back; then stop with a known reply instead of looping.
 - **Structured output:** the model returns data that fits a schema (here a Pydantic class), so code can use the fields directly instead of parsing text.
 - **Constrained decoding:** the model server only allows tokens that keep the output valid for the schema; Ollama does this when given a JSON schema.
 - **LLM-orchestrated (agent loop):** the model picks the next step each turn (which tool, with what input, or stop). Flexible, but the path and cost change from run to run.
