@@ -46,7 +46,7 @@ Same task both ways: answer a question about the Chinook music store (from p05) 
 | 1 ✅ | `llm_orchestrated.py`: the model gets 2 tools and runs the loop | Comparing against a guess instead of a working baseline |
 | 2 ✅ | `structured.py`, structured output: a Pydantic class the model must fill | Parsing free text and failing on fences or chatter |
 | 3 ✅ | `app_orchestrated.py`: our code runs fixed steps, the model writes the SQL | The model skipping steps or looping |
-| 4 | `compare.py`: both on the same questions: right answers, LLM calls, tokens, time | Picking a pattern by taste |
+| 4 ✅ | `compare.py`: both on the same questions: right answers, LLM calls, tokens, time | Picking a pattern by taste |
 | 5 | Tests with a fake model, and failure cases (bad SQL, DB down) | Not knowing which version is easier to test and recover |
 | 6 | Pros and cons table, and when to use each | Forgetting the lesson |
 
@@ -63,7 +63,7 @@ The model gets `get_schema` and `run_sql` and decides the order itself. 6 questi
 | Tokens per question | ~1,350 (one: 1,680) |
 | Time per question | ~5 s (first: 11 s, model loading) |
 
-What the model chose: 5 times schema → SQL → answer. Once ("How many customers?") it skipped the schema, guessed the table `customers`, got an error, then read the schema and fixed it. That shows the good side (it recovers by itself) and the bad side (the path is different each time, which costs an extra call and is harder to test).
+What the model chose: 5 times schema → SQL → answer. Once ("How many customers?") it skipped the schema, guessed the table `customers`, got an error, then read the schema and fixed it. That shows the good side (it recovers by itself) and the bad side (you can't know the path ahead, so cost and tests are harder to plan).
 
 ### Part 2: structured output
 
@@ -90,6 +90,17 @@ What the model chose: 5 times schema → SQL → answer. Once ("How many custome
 
 ~3.5x fewer tokens: each agent call re-sends the tool definitions and the whole conversation; here each call gets only what its step needs (schema ~265 tokens, rows ~45). The retry never fired on these 6 questions; part 5 forces failures to test it.
 
+### Part 4: side-by-side comparison
+
+`compare.py`: both versions, 6 questions × 3 rounds, same model, one warm-up call first. Saved to `results/compare.md`.
+
+| Version | Right | LLM calls avg (min-max) | Tokens avg | Time avg |
+|---|---|---|---|---|
+| LLM-orchestrated | 18/18 | 3.2 (3-4) | 1,407 | 5.0 s |
+| App-orchestrated | 18/18 | 2.0 (2-2) | 377 | 2.9 s |
+
+Same accuracy; the app version uses ~3.7x fewer tokens and is ~1.7x faster. At temperature 0 the agent took the same path every round (the customers question always took 4 calls), so its path is repeatable per question but you can't know it ahead.
+
 ## Run
 
 ```bash
@@ -100,6 +111,9 @@ Needs Postgres with Chinook (`docker compose up -d postgres`; load it once with 
 
 ## Results
 
-| Metric | Value | Notes |
+| Metric | LLM-orchestrated | App-orchestrated |
 |---|---|---|
-| _tbd_ | | |
+| Right answers (6 × 3) | 18/18 | 18/18 |
+| LLM calls per question | 3.2 (3-4) | 2 |
+| Tokens per question | 1,407 | 377 |
+| Time per question | 5.0 s | 2.9 s |

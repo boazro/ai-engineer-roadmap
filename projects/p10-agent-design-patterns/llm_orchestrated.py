@@ -47,7 +47,7 @@ def ask(agent, question: str) -> dict:
         "answer": ai_msgs[-1].content,
         "llm_calls": len(ai_msgs),
         "tool_calls": [f"{c['name']}({c['args']})" for c in tool_calls],
-        "tokens": sum((m.usage_metadata or {}).get("total_tokens", 0) for m in ai_msgs),
+        "tokens": sum(m.usage_metadata["total_tokens"] for m in ai_msgs),
         "seconds": round(seconds, 1),
     }
 

@@ -1,16 +1,12 @@
 """p10: Chinook DB helpers shared by both versions (slimmed from p05's sql_tool.py)."""
 
-import os
 from decimal import Decimal
 from functools import cache
 
 import psycopg
-from dotenv import load_dotenv
 from sql_guard import GuardError, validate_sql
 
-load_dotenv()
-
-CHINOOK_URL = os.getenv("CHINOOK_URL", "postgresql://chinook_reader:reader@localhost:5432/chinook")
+CHINOOK_URL = "postgresql://chinook_reader:reader@localhost:5432/chinook"
 MAX_ROWS = 20
 
 
@@ -39,7 +35,7 @@ def run_query(sql: str) -> str:
         sql = validate_sql(sql)
         with psycopg.connect(CHINOOK_URL) as conn:
             cur = conn.execute(sql)  # type: ignore[arg-type]
-            columns = [c.name for c in cur.description or []]
+            columns = [c.name for c in cur.description]
             rows = cur.fetchmany(MAX_ROWS)
     except (GuardError, psycopg.Error) as e:
         return f"Error: {e}"

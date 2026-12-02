@@ -722,7 +722,7 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 
 ### Part 1: LLM-orchestrated baseline
 - `llm_orchestrated.py`: `create_agent` with two tools, `get_schema` and `run_sql`. The model decides the order, writes the SQL and decides when to stop. `db.py` is p05's `sql_tool.py` without PII, injection and approval checks (not what p10 teaches).
-- 6/6 right, 3 LLM calls and ~1,350 tokens per question. Once it skipped the schema, guessed a wrong table name, read the error and fixed it (4 calls). Recovery is free, but the path changes from run to run.
+- 6/6 right, 3 LLM calls and ~1,350 tokens per question. Once it skipped the schema, guessed a wrong table name, read the error and fixed it (4 calls). Recovery is free, but you can't know the path ahead.
 
 ### Part 2: structured output
 - `structured.py`: `model.with_structured_output(SqlQuery)` returns a Pydantic object (`sql`, `tables`), not text. Ollama gets the JSON schema and limits the output to it, so there are no ```` ```sql ```` fences to strip (p05 needed a regex).
@@ -733,7 +733,13 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - 6/6 right, always 2 LLM calls, ~380 tokens and ~3 s per question vs ~1,350 tokens and ~5 s for the agent. Agent calls re-send tool definitions and the whole history; each app step sends only what it needs.
 - Tokens counted with `get_usage_metadata_callback()` (structured output hides the raw message, so `usage_metadata` isn't on the result).
 
+### Part 4: side-by-side comparison
+- `compare.py`: 6 questions × 3 rounds, both versions, one warm-up call so model loading doesn't count. Table in `results/compare.md`.
+- Both 18/18. Agent: 3.2 calls (3-4), 1,407 tokens, 5.0 s. App: 2 calls, 377 tokens, 2.9 s (~3.7x fewer tokens, ~1.7x faster).
+- At temperature 0 the agent repeats its path for the same question (the customers question always took 4 calls); the path differs between questions and can't be known ahead.
+
 ## Terminology
+- **Warm-up call:** one throwaway call before measuring, so the time to load the model isn't counted in the first result.
 - **Bounded retry:** try again a fixed number of times (here 2), feeding the error back; then stop with a known reply instead of looping.
 - **Structured output:** the model returns data that fits a schema (here a Pydantic class), so code can use the fields directly instead of parsing text.
 - **Constrained decoding:** the model server only allows tokens that keep the output valid for the schema; Ollama does this when given a JSON schema.

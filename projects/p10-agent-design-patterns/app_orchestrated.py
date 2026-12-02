@@ -28,6 +28,7 @@ def answer(question: str, rows: str) -> str:
 def ask(question: str) -> dict:
     start = time.perf_counter()
     llm_calls, tool_calls, feedback = 0, [], ""
+    text = "Sorry, I couldn't answer that."
     with get_usage_metadata_callback() as usage:
         for _ in range(MAX_TRIES):
             query = write_sql(question, feedback)
@@ -35,13 +36,10 @@ def ask(question: str) -> dict:
             rows = run_query(query.sql)
             tool_calls.append(f"run_query({' '.join(query.sql.split())})")
             if not rows.startswith("Error"):
+                text = answer(question, rows)
+                llm_calls += 1
                 break
             feedback = f"This SQL failed:\n{query.sql}\n{rows}\nWrite a fixed query."
-        if rows.startswith("Error"):
-            text = "Sorry, I couldn't answer that."
-        else:
-            text = answer(question, rows)
-            llm_calls += 1
     return {
         "answer": text,
         "llm_calls": llm_calls,

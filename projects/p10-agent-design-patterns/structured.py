@@ -7,7 +7,6 @@ from dotenv import load_dotenv
 from langchain_ollama import ChatOllama
 from pydantic import BaseModel, Field
 from questions import QUESTIONS, is_correct
-from sql_guard import ALLOWED_TABLES
 
 load_dotenv()
 
@@ -23,10 +22,11 @@ class SqlQuery(BaseModel):
     tables: list[str] = Field(description="The tables the query reads")
 
 
+writer = ChatOllama(model=MODEL, temperature=0, reasoning=False).with_structured_output(SqlQuery)
+
+
 def write_sql(question: str, feedback: str = "") -> SqlQuery:
     """feedback: the last failed SQL and its error, so the model can fix it."""
-    model = ChatOllama(model=MODEL, temperature=0, reasoning=False)
-    writer = model.with_structured_output(SqlQuery)
     return writer.invoke(
         [
             {"role": "system", "content": SQL_PROMPT.format(schema=schema_text())},
@@ -42,11 +42,7 @@ if __name__ == "__main__":
         rows = run_query(query.sql)
         ok = is_correct(rows, q["expect"])
         right += ok
-        unknown = set(query.tables) - ALLOWED_TABLES
         print(f"\nQ: {q['question']}")
-        print(f"  {type(query).__name__}(tables={query.tables})")
-        print(f"  {' '.join(query.sql.split())}")
+        print(f"  {query}")
         print(f"  rows: {rows.splitlines()[1:2]}  {'✅' if ok else '❌'}")
-        if unknown:
-            print(f"  ⚠️ tables not in the DB: {unknown}")
     print(f"\n{right}/{len(QUESTIONS)} right")
