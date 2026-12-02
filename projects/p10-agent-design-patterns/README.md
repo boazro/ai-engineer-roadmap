@@ -44,7 +44,7 @@ Same task both ways: answer a question about the Chinook music store (from p05) 
 | Part | What | Prevents |
 |---|---|---|
 | 1 ✅ | `llm_orchestrated.py`: the model gets 2 tools and runs the loop | Comparing against a guess instead of a working baseline |
-| 2 | Structured output: a Pydantic class the model must fill | Parsing free text and failing on fences or chatter |
+| 2 ✅ | `structured.py`, structured output: a Pydantic class the model must fill | Parsing free text and failing on fences or chatter |
 | 3 | `app_orchestrated.py`: our code runs fixed steps, the model writes the SQL | The model skipping steps or looping |
 | 4 | `compare.py`: both on the same questions: right answers, LLM calls, tokens, time | Picking a pattern by taste |
 | 5 | Tests with a fake model, and failure cases (bad SQL, DB down) | Not knowing which version is easier to test and recover |
@@ -64,6 +64,18 @@ The model gets `get_schema` and `run_sql` and decides the order itself. 6 questi
 | Time per question | ~5 s (first: 11 s, model loading) |
 
 What the model chose: 5 times schema → SQL → answer. Once ("How many customers?") it skipped the schema, guessed the table `customers`, got an error, then read the schema and fixed it. That shows the good side (it recovers by itself) and the bad side (the path is different each time, which costs an extra call and is harder to test).
+
+### Part 2: structured output
+
+`structured.py`: the model must return a `SqlQuery` (Pydantic: `sql` and `tables`) instead of free text. `with_structured_output()` sends the JSON schema to Ollama, which only lets the model produce JSON that fits it. No regex to strip ```` ```sql ```` fences, as p05 needed.
+
+| Result | Value |
+|---|---|
+| Right rows | 6/6 |
+| LLM calls per question | 1 (just the SQL; no answer sentence yet) |
+| Time | 17 s for all 6 (~3 s each) |
+
+`tables` is an extra field we get for free: code can log it or check it (the script warns if a table isn't in the DB). Part 3 builds the full pipeline on top of `write_sql()`.
 
 ## Run
 
