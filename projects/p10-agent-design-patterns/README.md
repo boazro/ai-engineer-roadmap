@@ -1,6 +1,6 @@
 # Project 10: Agent design patterns
 
-**Status:** 🟡 Setup. Pick a topic below to start.
+**Status:** 🟡 In progress. Topic picked: **1. App- vs LLM-orchestrated**.
 
 **Goal:** Learn the common ways to wire an LLM into an app, and know when to pick each one.
 
@@ -37,17 +37,41 @@ Each topic is small and runs locally with Ollama ($0). "Easy way to learn" = the
 
 Short reading for all topics (free): Anthropic, *Building effective agents*; LangGraph docs, *Workflows and agents*.
 
-## Parts
+## Parts (topic 1)
 
-Filled in after a topic is picked. Each part is one short script or change, committed on its own.
+Same task both ways: answer a question about the Chinook music store (from p05) with SQL.
 
-- [ ] Part 1: _tbd_
+| Part | What | Prevents |
+|---|---|---|
+| 1 ✅ | `llm_orchestrated.py`: the model gets 2 tools and runs the loop | Comparing against a guess instead of a working baseline |
+| 2 | Structured output: a Pydantic class the model must fill | Parsing free text and failing on fences or chatter |
+| 3 | `app_orchestrated.py`: our code runs fixed steps, the model writes the SQL | The model skipping steps or looping |
+| 4 | `compare.py`: both on the same questions: right answers, LLM calls, tokens, time | Picking a pattern by taste |
+| 5 | Tests with a fake model, and failure cases (bad SQL, DB down) | Not knowing which version is easier to test and recover |
+| 6 | Pros and cons table, and when to use each | Forgetting the lesson |
+
+Shared files: `db.py` (schema, guard, run query; slimmed from p05 `sql_tool.py`), `sql_guard.py` (copied from p05), `questions.py` (6 questions with answers checked in the DB).
+
+### Part 1: LLM-orchestrated baseline
+
+The model gets `get_schema` and `run_sql` and decides the order itself. 6 questions, qwen3:8b, thinking off.
+
+| Result | Value |
+|---|---|
+| Right answers | 6/6 |
+| LLM calls per question | 3 (one question: 4) |
+| Tokens per question | ~1,350 (one: 1,680) |
+| Time per question | ~5 s (first: 11 s, model loading) |
+
+What the model chose: 5 times schema → SQL → answer. Once ("How many customers?") it skipped the schema, guessed the table `customers`, got an error, then read the schema and fixed it. That shows the good side (it recovers by itself) and the bad side (the path is different each time, which costs an extra call and is harder to test).
 
 ## Run
 
 ```bash
 uv run --package p10-agent-design-patterns python projects/p10-agent-design-patterns/<script>.py
 ```
+
+Needs Postgres with Chinook (`docker compose up -d postgres`; load it once with p05's `load_chinook.py`) and Ollama (`qwen3:8b`).
 
 ## Results
 

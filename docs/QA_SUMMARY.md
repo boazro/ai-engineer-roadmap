@@ -716,7 +716,17 @@ Real use of the agent becomes an automatic check that blocks changes that make i
 - Caveat: the judge is qwen3:8b, the same model as large (**self-preference**). That can add a few points, but not a 63-point gap.
 - What would work better: a **cascade** (run small, escalate when a check fails, e.g. no search or no VERDICT line) or a classifier trained on these 30 graded pairs. Both need more labeled data than we have; part 8 decides on/off.
 
+## p10: agent design patterns
+
+Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app-orchestrated**, then compared.
+
+### Part 1: LLM-orchestrated baseline
+- `llm_orchestrated.py`: `create_agent` with two tools, `get_schema` and `run_sql`. The model decides the order, writes the SQL and decides when to stop. `db.py` is p05's `sql_tool.py` without PII, injection and approval checks (not what p10 teaches).
+- 6/6 right, 3 LLM calls and ~1,350 tokens per question. Once it skipped the schema, guessed a wrong table name, read the error and fixed it (4 calls). Recovery is free, but the path changes from run to run.
+
 ## Terminology
+- **LLM-orchestrated (agent loop):** the model picks the next step each turn (which tool, with what input, or stop). Flexible, but the path and cost change from run to run.
+- **App-orchestrated (workflow):** your code fixes the steps; the model fills in one step, usually with structured output. Predictable and easy to test, but it can only do what the code planned.
 - **Regression gate:** an automated check that blocks a change if quality drops below a saved baseline.
 - **Baseline:** the saved score of the last accepted version, the thing new runs are compared with.
 - **Tolerance:** how much drop counts as noise, not a regression. Too tight: the gate fails at random and gets switched off; too loose: real regressions get through.

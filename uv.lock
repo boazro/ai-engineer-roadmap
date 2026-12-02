@@ -2062,8 +2062,10 @@ dependencies = [
     { name = "langchain" },
     { name = "langchain-ollama" },
     { name = "langgraph" },
+    { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "python-dotenv" },
+    { name = "sqlglot" },
 ]
 
 [package.metadata]
@@ -2071,8 +2073,10 @@ requires-dist = [
     { name = "langchain", specifier = ">=1.0" },
     { name = "langchain-ollama", specifier = ">=0.3.10" },
     { name = "langgraph", specifier = ">=1.0" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "python-dotenv", specifier = ">=1.2.1" },
+    { name = "sqlglot", specifier = ">=26.0" },
 ]
 
 [[package]]
