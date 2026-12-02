@@ -738,7 +738,14 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - Both 18/18. Agent: 3.2 calls (3-4), 1,407 tokens, 5.0 s. App: 2 calls, 377 tokens, 2.9 s (~3.7x fewer tokens, ~1.7x faster).
 - At temperature 0 the agent repeats its path for the same question (the customers question always took 4 calls); the path differs between questions and can't be known ahead.
 
+### Part 5: testing and failures
+- `tests/test_patterns.py`: 4 tests, no model or DB, 0.7 s. App: swap `write_sql`/`run_query`/`answer` for plain functions and test our logic (2 calls, retry gets the error, gives up after 2). Agent: a fake chat model needs every turn scripted (tool call ids too), and the test only proves the loop runs the script.
+- `failures.py`: DB down: agent tries once and says the DB is down; app tries twice and returns a generic "Sorry". Off-topic ("weather in Paris"): agent doesn't query and explains; app is forced to write SQL and returns `SELECT 'No weather data available'`.
+- Lesson: an app-orchestrated flow only handles cases its code and schema allow. Give the model a way out (e.g. `can_answer: bool`) and branch on it in code.
+
 ## Terminology
+- **Fake model (test double):** a stand-in for the LLM that returns fixed replies, so tests run fast and give the same result every time.
+- **Monkeypatch:** pytest's way to swap a function or value for one test and put it back afterwards.
 - **Warm-up call:** one throwaway call before measuring, so the time to load the model isn't counted in the first result.
 - **Bounded retry:** try again a fixed number of times (here 2), feeding the error back; then stop with a known reply instead of looping.
 - **Structured output:** the model returns data that fits a schema (here a Pydantic class), so code can use the fields directly instead of parsing text.

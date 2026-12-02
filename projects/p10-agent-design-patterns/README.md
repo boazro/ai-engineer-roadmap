@@ -47,7 +47,7 @@ Same task both ways: answer a question about the Chinook music store (from p05) 
 | 2 ✅ | `structured.py`, structured output: a Pydantic class the model must fill | Parsing free text and failing on fences or chatter |
 | 3 ✅ | `app_orchestrated.py`: our code runs fixed steps, the model writes the SQL | The model skipping steps or looping |
 | 4 ✅ | `compare.py`: both on the same questions: right answers, LLM calls, tokens, time | Picking a pattern by taste |
-| 5 | Tests with a fake model, and failure cases (bad SQL, DB down) | Not knowing which version is easier to test and recover |
+| 5 ✅ | Tests with a fake model, and failure cases (bad SQL, DB down) | Not knowing which version is easier to test and recover |
 | 6 | Pros and cons table, and when to use each | Forgetting the lesson |
 
 Shared files: `db.py` (schema, guard, run query; slimmed from p05 `sql_tool.py`), `sql_guard.py` (copied from p05), `questions.py` (6 questions with answers checked in the DB).
@@ -101,10 +101,34 @@ What the model chose: 5 times schema → SQL → answer. Once ("How many custome
 
 Same accuracy; the app version uses ~3.7x fewer tokens and is ~1.7x faster. At temperature 0 the agent took the same path every round (the customers question always took 4 calls), so its path is repeatable per question but you can't know it ahead.
 
+### Part 5: testing and failures
+
+`tests/test_patterns.py` (no Ollama or DB, 4 tests, 0.7 s):
+
+| Version | How to test it | What the test proves |
+|---|---|---|
+| App | Replace `write_sql`, `run_query`, `answer` with plain functions | Our logic: happy path = 2 calls, retry gets the error, gives up after 2 tries |
+| Agent | Script every model turn as `AIMessage`s, tool call ids included, with a fake model | Only that the loop runs the script; the model's real choices are untested |
+
+`failures.py` (live, qwen3:8b):
+
+| Case | LLM-orchestrated | App-orchestrated |
+|---|---|---|
+| DB down | 1 try, then "The database connection is down." | 2 tries, then "Sorry, I couldn't answer that." |
+| "What is the weather in Paris?" | No query; says the DB has no weather data | Forced to write SQL: `SELECT 'No weather data available'` |
+
+The agent handles the unplanned cases better: it can stop and explain. The app only does what its code planned; the model had no way to say "not a DB question", so it bent SQL into an answer. Fix for the app: add a field such as `can_answer: bool` to `SqlQuery` and a branch in code.
+
 ## Run
 
 ```bash
 uv run --package p10-agent-design-patterns python projects/p10-agent-design-patterns/<script>.py
+```
+
+Tests (no Ollama or DB needed):
+
+```bash
+uv run pytest projects/p10-agent-design-patterns -q
 ```
 
 Needs Postgres with Chinook (`docker compose up -d postgres`; load it once with p05's `load_chinook.py`) and Ollama (`qwen3:8b`).
