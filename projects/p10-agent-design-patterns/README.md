@@ -1,6 +1,6 @@
 # Project 10: Agent design patterns
 
-**Status:** ✅ Topic 1 done (App- vs LLM-orchestrated). Topics 2–9 are open for later.
+**Status:** ✅ Topic 1 done (App- vs LLM-orchestrated). 🟡 Topic 3 (router) in progress. Other topics open for later.
 
 ## TL;DR
 
@@ -141,6 +141,35 @@ The agent handles the unplanned cases better: it can stop and explain. The app o
 - **App-orchestrated:** the steps are known (text-to-SQL, extract → validate → save, RAG answer). Most production features.
 - **LLM-orchestrated:** the steps depend on what the model finds (research, debugging, many tools, open questions).
 - **Mix (common in practice):** code owns the outer flow; let the model choose only inside one step, and give it a way out in the schema (`can_answer: bool`) so it isn't forced down the wrong path.
+
+## Parts (topic 3: router)
+
+One cheap structured-output call decides where a message goes: `sql` (music store data), `docs` (a science or health claim, the SciFact corpus from p02) or `chitchat`.
+
+| Part | What | Prevents |
+|---|---|---|
+| 1 ✅ | `router.py`: one call returns a `Route`; 12 hand-labelled messages and a confusion table | Trusting the router without measuring it |
+| 2 | Wire the routes: `sql` → topic 1's `app_orchestrated.ask`, `docs` → a simple reply (p02 RAG if cheap), `chitchat` → a direct reply | Off-topic messages forced into SQL (topic 1, part 5) |
+| 3 | Compare with "everything goes to SQL": right answers, LLM calls, tokens | Adding a step without knowing what it costs |
+| 4 | Short pros and cons | Forgetting the lesson |
+
+### Part 1: the router
+
+`router.py`: `Route` has one field, `route: Literal["sql", "docs", "chitchat"]`, so the model can only return one of the three. 12 hand-labelled messages, 4 per route; the last in each group is a trap (music words in a health claim, a joke about drummers, "weather in Paris").
+
+| Result | Value |
+|---|---|
+| Right | 12/12 |
+| Tokens per call | ~105 (vs ~380 for one SQL answer) |
+| LLM calls | 1 per message |
+
+| want \ got | sql | docs | chitchat |
+|---|---|---|---|
+| sql | 4 | 0 | 0 |
+| docs | 0 | 4 | 0 |
+| chitchat | 0 | 0 | 4 |
+
+The router costs about a quarter of one SQL answer. 12/12 on a small hand-picked set says the routes are clear, not that the router is perfect; part 3 runs it on more messages.
 
 ## Run
 

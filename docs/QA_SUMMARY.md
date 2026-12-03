@@ -754,7 +754,13 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - App-orchestrated wins on cost, speed, predictability, testing, audit and HITL (a plain `if`). LLM-orchestrated wins on recovery and unplanned input.
 - Rule of thumb: known steps → app-orchestrated (most production features); steps that depend on what the model finds → agent loop. Common mix: code owns the outer flow, the model chooses inside one step, and the schema gives it a way out (`can_answer: bool`).
 
+### Topic 3, part 1: the router
+- `router.py`: one structured-output call returns `Route(route=...)`, where `route` is a `Literal["sql", "docs", "chitchat"]`, so the model can only pick one of the three. ~105 tokens per call, about a quarter of one SQL answer.
+- 12 hand-labelled messages (4 per route, one trap each: a music-and-health claim, a drummer joke, the weather): 12/12 right, all on the diagonal of the confusion table. A small, easy set: it shows the routes are clear, not that the router never fails.
+
 ## Terminology
+- **Router:** one cheap model call (or a rule) that decides which path handles a request, before any expensive work.
+- **`Literal` type:** a type that allows only listed values (`Literal["sql", "docs", "chitchat"]`); in structured output it limits the model to those choices.
 - **Hybrid orchestration:** code owns the outer flow and the model gets freedom only inside one step.
 - **Fake model (test double):** a stand-in for the LLM that returns fixed replies, so tests run fast and give the same result every time.
 - **Monkeypatch:** pytest's way to swap a function or value for one test and put it back afterwards.
