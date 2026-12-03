@@ -758,7 +758,14 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - `router.py`: one structured-output call returns `Route(route=...)`, where `route` is a `Literal["sql", "docs", "chitchat"]`, so the model can only pick one of the three. ~105 tokens per call, about a quarter of one SQL answer.
 - 12 hand-labelled messages (4 per route, one trap each: a music-and-health claim, a drummer joke, the weather): 12/12 right, all on the diagonal of the confusion table. A small, easy set: it shows the routes are clear, not that the router never fails.
 
+### Topic 3, part 2: wiring the routes
+- `assistant.py`: `route()` then `match`: `sql` → topic 1's `app_orchestrated.ask` (3 calls), `docs` → fixed reply (1 call, the router; p02's SciFact index isn't built here), `chitchat` → one short reply (2 calls).
+- The weather question now goes to chitchat, so no SQL is forced: the router is topic 1's missing "way out".
+- Routing 12/12, but "What did our best customer spend?" got wrong SQL (summed all invoices, 2,328.60 instead of 49.62). The router picks the path; mistakes inside the path are still there.
+- Nested `get_usage_metadata_callback()` blocks both count the inner calls, so the outer total includes the router and the SQL steps.
+
 ## Terminology
+- **Handler:** the code that serves one route (here: SQL pipeline, fixed docs reply, chitchat reply).
 - **Router:** one cheap model call (or a rule) that decides which path handles a request, before any expensive work.
 - **`Literal` type:** a type that allows only listed values (`Literal["sql", "docs", "chitchat"]`); in structured output it limits the model to those choices.
 - **Hybrid orchestration:** code owns the outer flow and the model gets freedom only inside one step.

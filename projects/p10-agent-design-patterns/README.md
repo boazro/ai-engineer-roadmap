@@ -149,7 +149,7 @@ One cheap structured-output call decides where a message goes: `sql` (music stor
 | Part | What | Prevents |
 |---|---|---|
 | 1 ✅ | `router.py`: one call returns a `Route`; 12 hand-labelled messages and a confusion table | Trusting the router without measuring it |
-| 2 | Wire the routes: `sql` → topic 1's `app_orchestrated.ask`, `docs` → a simple reply (p02 RAG if cheap), `chitchat` → a direct reply | Off-topic messages forced into SQL (topic 1, part 5) |
+| 2 ✅ | `assistant.py`, wire the routes: `sql` → topic 1's `app_orchestrated.ask`, `docs` → a fixed reply (p02's SciFact index isn't built here), `chitchat` → a direct reply | Off-topic messages forced into SQL (topic 1, part 5) |
 | 3 | Compare with "everything goes to SQL": right answers, LLM calls, tokens | Adding a step without knowing what it costs |
 | 4 | Short pros and cons | Forgetting the lesson |
 
@@ -170,6 +170,19 @@ One cheap structured-output call decides where a message goes: `sql` (music stor
 | chitchat | 0 | 0 | 4 |
 
 The router costs about a quarter of one SQL answer. 12/12 on a small hand-picked set says the routes are clear, not that the router is perfect; part 3 runs it on more messages.
+
+### Part 2: wiring the routes
+
+`assistant.py`: `route()` first, then a `match` on the result: `sql` → topic 1's `app_orchestrated.ask`, `docs` → a fixed reply (no call; p02's SciFact index isn't built in this folder), `chitchat` → one short model reply. Same 12 messages as part 1.
+
+| Route | LLM calls | Tokens | Time |
+|---|---|---|---|
+| sql | 3 (once 4: a retry) | ~450-850 | 2.5-5 s |
+| docs | 1 (router only) | ~105 | 0.4 s |
+| chitchat | 2 | ~170 | 1.5 s |
+
+- "What is the weather in Paris?" now goes to chitchat: no SQL is written. The router is the "not a DB question" way out that topic 1, part 5 asked for.
+- Routing was 12/12, but one SQL answer was wrong: "What did our best customer spend?" summed **all** invoices (2,328.60, should be 49.62). A router only picks the path; it can't fix a mistake inside the path.
 
 ## Run
 
