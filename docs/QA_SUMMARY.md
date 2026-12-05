@@ -764,7 +764,14 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - Routing 12/12, but "What did our best customer spend?" got wrong SQL (summed all invoices, 2,328.60 instead of 49.62). The router picks the path; mistakes inside the path are still there.
 - Nested `get_usage_metadata_callback()` blocks both count the inner calls, so the outer total includes the router and the SQL steps.
 
+### Topic 3, part 3: router vs everything to SQL
+- `compare_router.py`: 6 DB questions + 8 non-DB messages. Router: 6/6 right, 0/8 non-DB sent to SQL, 284 tokens avg. All to SQL: 6/6, 8/8 sent to SQL, 455 tokens avg. Same calls (2.1) and time (~3.5 s).
+- The router costs ~105 tokens per DB question but saves more on cheap routes, so ~40% fewer tokens overall.
+- The real harm without it: science claims answered with SQL text literals, e.g. "Aspirin prevents heart attacks in healthy adults" stated as fact with no evidence.
+- A crash found on the way: a joke inside a SQL string with an unescaped `'` made sqlglot raise `TokenError`, which the guard didn't catch (only `ParseError`). Fixed in p10's `sql_guard.py`; p05's copy has the same gap.
+
 ## Terminology
+- **SQL string literal:** text in quotes inside a query (`SELECT 'hello'`); a model can use one to return any text it likes, so "the SQL ran" doesn't mean the answer came from data.
 - **Handler:** the code that serves one route (here: SQL pipeline, fixed docs reply, chitchat reply).
 - **Router:** one cheap model call (or a rule) that decides which path handles a request, before any expensive work.
 - **`Literal` type:** a type that allows only listed values (`Literal["sql", "docs", "chitchat"]`); in structured output it limits the model to those choices.

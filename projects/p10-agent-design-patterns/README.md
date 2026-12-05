@@ -150,7 +150,7 @@ One cheap structured-output call decides where a message goes: `sql` (music stor
 |---|---|---|
 | 1 ✅ | `router.py`: one call returns a `Route`; 12 hand-labelled messages and a confusion table | Trusting the router without measuring it |
 | 2 ✅ | `assistant.py`, wire the routes: `sql` → topic 1's `app_orchestrated.ask`, `docs` → a fixed reply (p02's SciFact index isn't built here), `chitchat` → a direct reply | Off-topic messages forced into SQL (topic 1, part 5) |
-| 3 | Compare with "everything goes to SQL": right answers, LLM calls, tokens | Adding a step without knowing what it costs |
+| 3 ✅ | `compare_router.py`, compare with "everything goes to SQL": right answers, LLM calls, tokens | Adding a step without knowing what it costs |
 | 4 | Short pros and cons | Forgetting the lesson |
 
 ### Part 1: the router
@@ -183,6 +183,19 @@ The router costs about a quarter of one SQL answer. 12/12 on a small hand-picked
 
 - "What is the weather in Paris?" now goes to chitchat: no SQL is written. The router is the "not a DB question" way out that topic 1, part 5 asked for.
 - Routing was 12/12, but one SQL answer was wrong: "What did our best customer spend?" summed **all** invoices (2,328.60, should be 49.62). A router only picks the path; it can't fix a mistake inside the path.
+
+### Part 3: router vs everything to SQL
+
+`compare_router.py`: 14 messages (topic 1's 6 DB questions with known answers + part 1's 8 non-DB messages), both versions, one round. Saved to `results/router_compare.md`.
+
+| Version | DB answers right | Non-DB sent to SQL | LLM calls | Tokens | Time |
+|---|---|---|---|---|---|
+| Router | 6/6 | 0/8 | 2.1 | 284 | 3.4 s |
+| All to SQL | 6/6 | 8/8 | 2.1 | 455 | 3.5 s |
+
+- Same DB accuracy. The router adds ~105 tokens to each DB question but saves more on the rest (fixed docs reply, short chat), so ~40% fewer tokens overall.
+- Without a router, science claims got answers made of SQL text literals (`SELECT '...'`): "Yes, smoking is strongly linked to lung cancer" and "Aspirin prevents heart attacks in healthy adults", an unchecked claim stated as fact. One answer was just "answer".
+- The drummer joke crashed the first run: the model put the joke in a SQL string with an unescaped `'`, sqlglot raised `TokenError`, and the guard only caught `ParseError`. Fixed in p10's `sql_guard.py` (p05's copy has the same gap).
 
 ## Run
 

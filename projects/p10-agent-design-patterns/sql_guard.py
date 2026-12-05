@@ -15,7 +15,7 @@ validate_sql() returns the safe SQL (with the LIMIT added) or raises GuardError.
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, TokenError
 
 # The api views from readonly_user.sql. employee is not here.
 ALLOWED_TABLES = {
@@ -49,7 +49,7 @@ def validate_sql(sql: str) -> str:
     # 1. Parse. Bad SQL is rejected here, before the DB sees it.
     try:
         statements = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
-    except ParseError as e:
+    except (ParseError, TokenError) as e:
         raise GuardError(f"could not parse the SQL: {e}") from e
     if len(statements) != 1:
         raise GuardError(f"exactly one statement allowed, got {len(statements)}")
