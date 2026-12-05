@@ -1,10 +1,12 @@
 # Project 10: Agent design patterns
 
-**Status:** ✅ Topic 1 done (App- vs LLM-orchestrated). 🟡 Topic 3 (router) in progress. Other topics open for later.
+**Status:** ✅ Topic 1 (App- vs LLM-orchestrated) and topic 3 (router) done. Other topics open for later.
 
 ## TL;DR
 
 Same text-to-SQL task built both ways. Both 18/18 right. Code-driven (app-orchestrated): 2 LLM calls, ~3.7x fewer tokens, ~1.7x faster, easy to unit test. Model-driven (LLM-orchestrated): handles cases nobody planned for (DB down, off-topic) better. Default to app-orchestrated for known tasks; use an agent loop only where the steps can't be known ahead.
+
+Topic 3: a router (one ~105-token structured call) in front of the handlers kept all 8 non-DB messages out of SQL and cut average tokens ~40%, with the same 6/6 DB accuracy. Without it, the SQL pipeline stated unchecked health claims as fact.
 
 **Goal:** Learn the common ways to wire an LLM into an app, and know when to pick each one.
 
@@ -151,7 +153,7 @@ One cheap structured-output call decides where a message goes: `sql` (music stor
 | 1 ✅ | `router.py`: one call returns a `Route`; 12 hand-labelled messages and a confusion table | Trusting the router without measuring it |
 | 2 ✅ | `assistant.py`, wire the routes: `sql` → topic 1's `app_orchestrated.ask`, `docs` → a fixed reply (p02's SciFact index isn't built here), `chitchat` → a direct reply | Off-topic messages forced into SQL (topic 1, part 5) |
 | 3 ✅ | `compare_router.py`, compare with "everything goes to SQL": right answers, LLM calls, tokens | Adding a step without knowing what it costs |
-| 4 | Short pros and cons | Forgetting the lesson |
+| 4 ✅ | Short pros and cons | Forgetting the lesson |
 
 ### Part 1: the router
 
@@ -197,6 +199,24 @@ The router costs about a quarter of one SQL answer. 12/12 on a small hand-picked
 - Without a router, science claims got answers made of SQL text literals (`SELECT '...'`): "Yes, smoking is strongly linked to lung cancer" and "Aspirin prevents heart attacks in healthy adults", an unchecked claim stated as fact. One answer was just "answer".
 - The drummer joke crashed the first run: the model put the joke in a SQL string with an unescaped `'`, sqlglot raised `TokenError`, and the guard only caught `ParseError`. Fixed in p10's `sql_guard.py` (p05's copy has the same gap).
 
+### Part 4: pros and cons
+
+| | Router in front | Everything to one pipeline |
+|---|---|---|
+| Wrong-path answers | ✅ 0/8 non-DB messages reach SQL | ❌ 8/8; health claims answered as fact |
+| Cost | ✅ ~40% fewer tokens on mixed traffic; cheap routes stay cheap | ❌ every message pays for the full pipeline |
+| Cost per DB question | ❌ +1 call, +~105 tokens | ✅ no extra step |
+| Accuracy inside a path | 🟡 unchanged: a router can't fix wrong SQL | 🟡 same |
+| New failure point | ❌ a wrong route sends a message down the wrong path | ✅ none |
+| Adding a new path | ✅ one `Literal` value + one `case` | ❌ the one pipeline has to handle everything |
+| Testing | ✅ the router is one function with a labelled set and a confusion table | 🟡 only end to end |
+
+**When to use a router**
+
+- Traffic of clearly different kinds (data questions, document questions, small talk), especially when some kinds are much cheaper to serve.
+- When one pipeline would be forced to answer things it shouldn't (topic 1's "not a DB question").
+- Skip it when nearly all traffic goes to one path: it only adds a call. Check the labelled set again whenever routes or the prompt change.
+
 ## Run
 
 ```bash
@@ -219,3 +239,10 @@ Needs Postgres with Chinook (`docker compose up -d postgres`; load it once with 
 | LLM calls per question | 3.2 (3-4) | 2 |
 | Tokens per question | 1,407 | 377 |
 | Time per question | 5.0 s | 2.9 s |
+
+| Router (topic 3) | Router | All to SQL |
+|---|---|---|
+| Routing (12 labelled) | 12/12 | — |
+| DB answers right | 6/6 | 6/6 |
+| Non-DB sent to SQL | 0/8 | 8/8 |
+| Tokens per message | 284 | 455 |

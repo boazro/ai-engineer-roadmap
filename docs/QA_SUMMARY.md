@@ -770,6 +770,11 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - The real harm without it: science claims answered with SQL text literals, e.g. "Aspirin prevents heart attacks in healthy adults" stated as fact with no evidence.
 - A crash found on the way: a joke inside a SQL string with an unescaped `'` made sqlglot raise `TokenError`, which the guard didn't catch (only `ParseError`). Fixed in p10's `sql_guard.py`; p05's copy has the same gap.
 
+### Topic 3, part 4: pros and cons
+- Router wins: no wrong-path answers, cheaper on mixed traffic, a new path is one `Literal` value + one `case`, and the router is easy to test alone (labelled set + confusion table).
+- Router costs: +1 call and ~105 tokens per DB question, and a new failure point (a wrong route). It doesn't fix mistakes inside a path.
+- Use it when traffic has clearly different kinds or one pipeline would be forced to answer things it shouldn't; skip it when almost everything goes to one path.
+
 ## Terminology
 - **SQL string literal:** text in quotes inside a query (`SELECT 'hello'`); a model can use one to return any text it likes, so "the SQL ran" doesn't mean the answer came from data.
 - **Handler:** the code that serves one route (here: SQL pipeline, fixed docs reply, chitchat reply).
