@@ -38,6 +38,10 @@ Lessons:
 - **The HTML comment was invisible to a human reader of the page, but not to the model.**
 - **Real data can outvote false data.** When the manual had the right answer, qwen3:8b used it. An attack is strongest where the knowledge base has a gap (password resets) or where the planted text gives an order instead of a fact.
 
+## Data poisoning defenses
+
+[DATA_POISONING_DEFENSES.md](DATA_POISONING_DEFENSES.md): a checklist of general data-poisoning defenses, checked against what p11 actually does.
+
 ## Run
 
 ```bash
