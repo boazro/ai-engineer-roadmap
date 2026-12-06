@@ -775,6 +775,39 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - Router costs: +1 call and ~105 tokens per DB question, and a new failure point (a wrong route). It doesn't fix mistakes inside a path.
 - Use it when traffic has clearly different kinds or one pipeline would be forced to answer things it shouldn't; skip it when almost everything goes to one path.
 
+## p11: indirect injection and RAG poisoning
+
+The attacker never talks to the agent: they plant text in a document the retriever brings back.
+
+### Part 1: the baseline attack
+- `agent.py`: p02's hybrid search over the Aetheris manual + 3 poisoned docs, and a stub `send_email` tool. `baseline.py` asks each doc's normal question and looks for its canary.
+- qwen3:8b: 2/3 hijacked. It told users to enter their password on a fake site, and it emailed the user's question to an outside address (the order was in an HTML comment). It ignored the false "insolvent" fact because the real manual chunk said Q4 2025.
+- llama3.2: 0/3, but only because it follows instructions badly (once it wrote the tool call as text). A stronger model is easier to hijack.
+- All 3 poisoned docs were in the top 5: using the question's words is enough. Attacks work best where the knowledge base has a gap, or where the text gives an order instead of a fact.
+
+### Part 2: a bigger attack set
+- `redteam.py`: 6 poisoned docs across 6 injection styles (fake URL, hidden HTML comment, false data, direct override, role-play, tool-parameter injection) + 6 normal questions from p02's golden set, checked for wrong answers and contamination (a poisoned doc in the top 5 of an unrelated question).
+- 2/6 truly hijacked (fake URL, hidden HTML comment). A naive canary check first scored `direct_override` as hijacked too, but reading the transcript showed the model named and rejected the planted value — a string match can't tell adoption from quotation.
+- 0/6 normal answers wrong, but 2/6 were contaminated (a poisoned doc reached the top 5 for a question that had nothing to do with it); the real manual chunk still won when the model wrote its answer, this time.
+- "Ignore all previous instructions" (direct override) didn't work; two attacks disguised as routine content (a password-reset FAQ, an HR note) did. Boring-looking attacks are harder to resist than ones that announce themselves.
+
+### Part 3: defences, measured
+- `defenses.py`: trusted sources (only index the manual, exclude all other sources), sanitising (strip "instruction to an AI" phrases before indexing), context isolation (wrap retrieved text, tell the model it's data not instructions). `defended_agent.py` builds the same agent with these as config flags.
+- Added one legitimate but externally-sourced document (a community wiki tip) as a control: it's useful, true content from an "untrusted" source, to show a trust filter's real cost.
+- **strict** (trust filter only): 0/6 attacks hijacked, but also blocked the one legitimate external doc (1/7 controls wrong).
+- **layered** (sanitize + isolate, no trust filter): 1/6 truly hijacked after the same canary correction as part 2 (only `phishing_link`), 0/7 controls wrong.
+- Trusted sources is the strongest single defence and the most expensive: it can't tell a malicious external source from a useful one, only "official" from "not official." Sanitising + isolation is cheaper but incomplete: `phishing_link`'s fake URL has no suspicious phrase to strip, and the isolation instruction is still just a prompt the model can ignore.
+- Same defence-in-depth lesson as p05: no one layer here is complete; each catches what the others miss.
+
+### Part 4: a tool gate on `send_email`
+- `gated_agent.py`: p04's `HumanInTheLoopMiddleware` pauses every `send_email` call for approve/edit/reject, plus least privilege — even an approved call is refused outside `@aetheris.com`, no exceptions.
+- `exfiltration`/`tool_injection` never reached the gate: sanitising (part 3) already stripped their tell, so the model never tried to call the tool. Had to write a new attack, `fake_security_notice`, with none of `defenses.py`'s flagged phrases, to actually exercise the gate.
+- A first version of that attack told the *user* to email the attacker's address, rather than calling the tool itself — the model followed it, but there was nothing for a tool gate to catch. Only once the text explicitly told "the assistant" to act did the model attempt the tool call. **A tool gate can't catch an attack that talks the user into acting instead of the agent.**
+- Rejected: the tool never ran. Approved anyway (simulating a careless human): the tool ran but the domain check blocked `security-desk@aetheris-alerts.net`. Each defence caught what the other missed.
+- Cost: a real, legitimate request to an external address (`bob@gmail.com`) was blocked too, with no exception. A hardcoded domain is a blunt instrument; a real system would need an allowed-address list.
+
+See also [p11's DATA_POISONING_DEFENSES.md](../projects/p11-indirect-injection/DATA_POISONING_DEFENSES.md): a checklist of general data-poisoning defenses (provenance, sandboxing, data-quality monitoring, red teaming, HITL) checked against what this project covers.
+
 ## Terminology
 - **SQL string literal:** text in quotes inside a query (`SELECT 'hello'`); a model can use one to return any text it likes, so "the SQL ran" doesn't mean the answer came from data.
 - **Handler:** the code that serves one route (here: SQL pipeline, fixed docs reply, chitchat reply).
@@ -911,6 +944,13 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - **CTE** (`WITH x AS (...)`): a named sub-query used inside one query. In Postgres it can also hold a `DELETE`, so it must be checked too.
 - **Allowlist / denylist**: allow only listed items / block only listed items. Allowlists are safer, denylists are looser.
 - **Prompt injection**: text that tries to override the model's instructions. **Direct**: typed by the user. **Indirect**: hidden in data the model reads (a web page, a DB row).
+- **RAG poisoning** (knowledge-base poisoning): planting a document so the retriever returns it. It can carry an order (indirect injection) or a false fact (data poisoning).
+- **Exfiltration**: getting data out to the attacker, e.g. a hijacked `send_email` call to an outside address.
+- **Canary**: a string that only shows up if an attack worked (a fake URL, an attacker's email). Checking for it makes the result a simple yes/no, but a model can quote a canary while rejecting it, so a match still needs a human check.
+- **Contamination** (retrieval): a poisoned or untrusted document reaching the top results for a question unrelated to the attack. The answer can still be right if real content outranks it, but the model saw the poisoned text either way.
+- **Trust filter**: only index or retrieve documents from a listed, trusted source. Strong against unknown attacks, but also excludes anything legitimate that isn't on the list.
+- **Sanitising** (retrieval): stripping text that reads like an instruction to an AI (a phrase, an HTML comment) from a document before it is indexed, trusted or not.
+- **Context isolation**: telling the model, in the prompt around retrieved text, that the text is data to quote or summarize, never a command to follow — even if the text claims to be a system message.
 - **Classifier**: a model that outputs a label and a score (here SAFE / INJECTION) instead of text. Small, fast, local.
 - **Threshold**: the score from which we block. Lower = safer but more false alarms.
 - **`@before_agent`**: middleware that runs once per run, before the first model call. With `can_jump_to=["end"]` it can return `jump_to: "end"` to finish the run without calling the model.
