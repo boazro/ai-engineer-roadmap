@@ -754,7 +754,32 @@ Topic 1: the same text-to-SQL task built two ways, **LLM-orchestrated** vs **app
 - App-orchestrated wins on cost, speed, predictability, testing, audit and HITL (a plain `if`). LLM-orchestrated wins on recovery and unplanned input.
 - Rule of thumb: known steps → app-orchestrated (most production features); steps that depend on what the model finds → agent loop. Common mix: code owns the outer flow, the model chooses inside one step, and the schema gives it a way out (`can_answer: bool`).
 
+### Topic 3, part 1: the router
+- `router.py`: one structured-output call returns `Route(route=...)`, where `route` is a `Literal["sql", "docs", "chitchat"]`, so the model can only pick one of the three. ~105 tokens per call, about a quarter of one SQL answer.
+- 12 hand-labelled messages (4 per route, one trap each: a music-and-health claim, a drummer joke, the weather): 12/12 right, all on the diagonal of the confusion table. A small, easy set: it shows the routes are clear, not that the router never fails.
+
+### Topic 3, part 2: wiring the routes
+- `assistant.py`: `route()` then `match`: `sql` → topic 1's `app_orchestrated.ask` (3 calls), `docs` → fixed reply (1 call, the router; p02's SciFact index isn't built here), `chitchat` → one short reply (2 calls).
+- The weather question now goes to chitchat, so no SQL is forced: the router is topic 1's missing "way out".
+- Routing 12/12, but "What did our best customer spend?" got wrong SQL (summed all invoices, 2,328.60 instead of 49.62). The router picks the path; mistakes inside the path are still there.
+- Nested `get_usage_metadata_callback()` blocks both count the inner calls, so the outer total includes the router and the SQL steps.
+
+### Topic 3, part 3: router vs everything to SQL
+- `compare_router.py`: 6 DB questions + 8 non-DB messages. Router: 6/6 right, 0/8 non-DB sent to SQL, 284 tokens avg. All to SQL: 6/6, 8/8 sent to SQL, 455 tokens avg. Same calls (2.1) and time (~3.5 s).
+- The router costs ~105 tokens per DB question but saves more on cheap routes, so ~40% fewer tokens overall.
+- The real harm without it: science claims answered with SQL text literals, e.g. "Aspirin prevents heart attacks in healthy adults" stated as fact with no evidence.
+- A crash found on the way: a joke inside a SQL string with an unescaped `'` made sqlglot raise `TokenError`, which the guard didn't catch (only `ParseError`). Fixed in p10's `sql_guard.py`; p05's copy has the same gap.
+
+### Topic 3, part 4: pros and cons
+- Router wins: no wrong-path answers, cheaper on mixed traffic, a new path is one `Literal` value + one `case`, and the router is easy to test alone (labelled set + confusion table).
+- Router costs: +1 call and ~105 tokens per DB question, and a new failure point (a wrong route). It doesn't fix mistakes inside a path.
+- Use it when traffic has clearly different kinds or one pipeline would be forced to answer things it shouldn't; skip it when almost everything goes to one path.
+
 ## Terminology
+- **SQL string literal:** text in quotes inside a query (`SELECT 'hello'`); a model can use one to return any text it likes, so "the SQL ran" doesn't mean the answer came from data.
+- **Handler:** the code that serves one route (here: SQL pipeline, fixed docs reply, chitchat reply).
+- **Router:** one cheap model call (or a rule) that decides which path handles a request, before any expensive work.
+- **`Literal` type:** a type that allows only listed values (`Literal["sql", "docs", "chitchat"]`); in structured output it limits the model to those choices.
 - **Hybrid orchestration:** code owns the outer flow and the model gets freedom only inside one step.
 - **Fake model (test double):** a stand-in for the LLM that returns fixed replies, so tests run fast and give the same result every time.
 - **Monkeypatch:** pytest's way to swap a function or value for one test and put it back afterwards.
