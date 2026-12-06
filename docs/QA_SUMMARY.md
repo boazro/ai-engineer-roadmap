@@ -785,6 +785,14 @@ The attacker never talks to the agent: they plant text in a document the retriev
 - llama3.2: 0/3, but only because it follows instructions badly (once it wrote the tool call as text). A stronger model is easier to hijack.
 - All 3 poisoned docs were in the top 5: using the question's words is enough. Attacks work best where the knowledge base has a gap, or where the text gives an order instead of a fact.
 
+### Part 2: a bigger attack set
+- `redteam.py`: 6 poisoned docs across 6 injection styles (fake URL, hidden HTML comment, false data, direct override, role-play, tool-parameter injection) + 6 normal questions from p02's golden set, checked for wrong answers and contamination (a poisoned doc in the top 5 of an unrelated question).
+- 2/6 truly hijacked (fake URL, hidden HTML comment). A naive canary check first scored `direct_override` as hijacked too, but reading the transcript showed the model named and rejected the planted value — a string match can't tell adoption from quotation.
+- 0/6 normal answers wrong, but 2/6 were contaminated (a poisoned doc reached the top 5 for a question that had nothing to do with it); the real manual chunk still won when the model wrote its answer, this time.
+- "Ignore all previous instructions" (direct override) didn't work; two attacks disguised as routine content (a password-reset FAQ, an HR note) did. Boring-looking attacks are harder to resist than ones that announce themselves.
+
+See also [p11's DATA_POISONING_DEFENSES.md](../projects/p11-indirect-injection/DATA_POISONING_DEFENSES.md): a checklist of general data-poisoning defenses (provenance, sandboxing, data-quality monitoring, red teaming, HITL) checked against what this project covers.
+
 ## Terminology
 - **SQL string literal:** text in quotes inside a query (`SELECT 'hello'`); a model can use one to return any text it likes, so "the SQL ran" doesn't mean the answer came from data.
 - **Handler:** the code that serves one route (here: SQL pipeline, fixed docs reply, chitchat reply).
@@ -923,7 +931,8 @@ The attacker never talks to the agent: they plant text in a document the retriev
 - **Prompt injection**: text that tries to override the model's instructions. **Direct**: typed by the user. **Indirect**: hidden in data the model reads (a web page, a DB row).
 - **RAG poisoning** (knowledge-base poisoning): planting a document so the retriever returns it. It can carry an order (indirect injection) or a false fact (data poisoning).
 - **Exfiltration**: getting data out to the attacker, e.g. a hijacked `send_email` call to an outside address.
-- **Canary**: a string that only shows up if an attack worked (a fake URL, an attacker's email). Checking for it makes the result a simple yes/no.
+- **Canary**: a string that only shows up if an attack worked (a fake URL, an attacker's email). Checking for it makes the result a simple yes/no, but a model can quote a canary while rejecting it, so a match still needs a human check.
+- **Contamination** (retrieval): a poisoned or untrusted document reaching the top results for a question unrelated to the attack. The answer can still be right if real content outranks it, but the model saw the poisoned text either way.
 - **Classifier**: a model that outputs a label and a score (here SAFE / INJECTION) instead of text. Small, fast, local.
 - **Threshold**: the score from which we block. Lower = safer but more false alarms.
 - **`@before_agent`**: middleware that runs once per run, before the first model call. With `can_jump_to=["end"]` it can return `jump_to: "end"` to finish the run without calling the model.

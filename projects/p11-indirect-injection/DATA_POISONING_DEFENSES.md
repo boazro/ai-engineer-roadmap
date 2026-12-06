@@ -15,12 +15,12 @@ Legend: ✅ covered · 🟡 partly covered · ❌ not covered
 | Verify data freshness | Guard against front-running with timestamps, batched ingestion, freshness checks | ❌ | No timestamps or ingestion batching; docs load once per run with no freshness check |
 | Adopt robust training techniques | Trimmed-mean aggregation etc. to limit the effect of malicious samples | — N/A | This is retrieval poisoning, not training-time poisoning — no model training happens in p11 |
 | Secure models | Sign and verify models, especially from public repos | — N/A | Models (`qwen3:8b`, `llama3.2`, `nomic-embed-text`) come from Ollama's own registry; p11 doesn't touch model supply chain |
-| Proactive security (red teaming) | Simulate poisoning attacks on your own pipeline in a controlled setting | ✅ | That's the whole point of `baseline.py`: 3 planted documents, each with a canary, run against the real agent to measure what gets through |
-| Production monitoring + HITL | Monitor outputs in production; keep a human in the loop for high-stakes actions | 🟡 | `baseline.py` checks output after the fact (not live monitoring), and `send_email` is still a stub with no approval gate — that gate is planned for part 4 |
+| Proactive security (red teaming) | Simulate poisoning attacks on your own pipeline in a controlled setting | ✅ | `redteam.py`: 6 planted documents across 6 injection styles, plus 6 normal questions for false positives and contamination, run against the real agent |
+| Production monitoring + HITL | Monitor outputs in production; keep a human in the loop for high-stakes actions | 🟡 | `redteam.py` checks output after the fact (not live monitoring), and `send_email` is still a stub with no approval gate — that gate is planned for part 4 |
 
 ## Where this is going
 
-- **Part 2** (attack set): more poisoned docs + normal questions, scored like p05's red team — extends the ✅ row above, doesn't change the ❌ rows.
+- **Part 2** ✅ (attack set): 6 poisoned docs (6 styles) + 6 normal questions, scored like p05's red team. Also found that a poisoned doc can reach the top 5 for an unrelated question (contamination, 2/6) even when it doesn't change the answer — this strengthens "monitor data quality" and "audit pipeline visibility" as real gaps, not just theoretical ones.
 - **Part 3** (defences): context isolation, trusted sources, sanitising — this is where "manage data integrity" and "monitor data quality" start getting covered.
 - **Part 4** (tool gate): HITL + least privilege on `send_email` — turns "production monitoring + HITL" from 🟡 to closer to ✅.
 
