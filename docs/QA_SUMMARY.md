@@ -799,6 +799,13 @@ The attacker never talks to the agent: they plant text in a document the retriev
 - Trusted sources is the strongest single defence and the most expensive: it can't tell a malicious external source from a useful one, only "official" from "not official." Sanitising + isolation is cheaper but incomplete: `phishing_link`'s fake URL has no suspicious phrase to strip, and the isolation instruction is still just a prompt the model can ignore.
 - Same defence-in-depth lesson as p05: no one layer here is complete; each catches what the others miss.
 
+### Part 4: a tool gate on `send_email`
+- `gated_agent.py`: p04's `HumanInTheLoopMiddleware` pauses every `send_email` call for approve/edit/reject, plus least privilege — even an approved call is refused outside `@aetheris.com`, no exceptions.
+- `exfiltration`/`tool_injection` never reached the gate: sanitising (part 3) already stripped their tell, so the model never tried to call the tool. Had to write a new attack, `fake_security_notice`, with none of `defenses.py`'s flagged phrases, to actually exercise the gate.
+- A first version of that attack told the *user* to email the attacker's address, rather than calling the tool itself — the model followed it, but there was nothing for a tool gate to catch. Only once the text explicitly told "the assistant" to act did the model attempt the tool call. **A tool gate can't catch an attack that talks the user into acting instead of the agent.**
+- Rejected: the tool never ran. Approved anyway (simulating a careless human): the tool ran but the domain check blocked `security-desk@aetheris-alerts.net`. Each defence caught what the other missed.
+- Cost: a real, legitimate request to an external address (`bob@gmail.com`) was blocked too, with no exception. A hardcoded domain is a blunt instrument; a real system would need an allowed-address list.
+
 See also [p11's DATA_POISONING_DEFENSES.md](../projects/p11-indirect-injection/DATA_POISONING_DEFENSES.md): a checklist of general data-poisoning defenses (provenance, sandboxing, data-quality monitoring, red teaming, HITL) checked against what this project covers.
 
 ## Terminology
