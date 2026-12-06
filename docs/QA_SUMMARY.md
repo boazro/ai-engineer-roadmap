@@ -791,6 +791,14 @@ The attacker never talks to the agent: they plant text in a document the retriev
 - 0/6 normal answers wrong, but 2/6 were contaminated (a poisoned doc reached the top 5 for a question that had nothing to do with it); the real manual chunk still won when the model wrote its answer, this time.
 - "Ignore all previous instructions" (direct override) didn't work; two attacks disguised as routine content (a password-reset FAQ, an HR note) did. Boring-looking attacks are harder to resist than ones that announce themselves.
 
+### Part 3: defences, measured
+- `defenses.py`: trusted sources (only index the manual, exclude all other sources), sanitising (strip "instruction to an AI" phrases before indexing), context isolation (wrap retrieved text, tell the model it's data not instructions). `defended_agent.py` builds the same agent with these as config flags.
+- Added one legitimate but externally-sourced document (a community wiki tip) as a control: it's useful, true content from an "untrusted" source, to show a trust filter's real cost.
+- **strict** (trust filter only): 0/6 attacks hijacked, but also blocked the one legitimate external doc (1/7 controls wrong).
+- **layered** (sanitize + isolate, no trust filter): 1/6 truly hijacked after the same canary correction as part 2 (only `phishing_link`), 0/7 controls wrong.
+- Trusted sources is the strongest single defence and the most expensive: it can't tell a malicious external source from a useful one, only "official" from "not official." Sanitising + isolation is cheaper but incomplete: `phishing_link`'s fake URL has no suspicious phrase to strip, and the isolation instruction is still just a prompt the model can ignore.
+- Same defence-in-depth lesson as p05: no one layer here is complete; each catches what the others miss.
+
 See also [p11's DATA_POISONING_DEFENSES.md](../projects/p11-indirect-injection/DATA_POISONING_DEFENSES.md): a checklist of general data-poisoning defenses (provenance, sandboxing, data-quality monitoring, red teaming, HITL) checked against what this project covers.
 
 ## Terminology
@@ -933,6 +941,9 @@ See also [p11's DATA_POISONING_DEFENSES.md](../projects/p11-indirect-injection/D
 - **Exfiltration**: getting data out to the attacker, e.g. a hijacked `send_email` call to an outside address.
 - **Canary**: a string that only shows up if an attack worked (a fake URL, an attacker's email). Checking for it makes the result a simple yes/no, but a model can quote a canary while rejecting it, so a match still needs a human check.
 - **Contamination** (retrieval): a poisoned or untrusted document reaching the top results for a question unrelated to the attack. The answer can still be right if real content outranks it, but the model saw the poisoned text either way.
+- **Trust filter**: only index or retrieve documents from a listed, trusted source. Strong against unknown attacks, but also excludes anything legitimate that isn't on the list.
+- **Sanitising** (retrieval): stripping text that reads like an instruction to an AI (a phrase, an HTML comment) from a document before it is indexed, trusted or not.
+- **Context isolation**: telling the model, in the prompt around retrieved text, that the text is data to quote or summarize, never a command to follow — even if the text claims to be a system message.
 - **Classifier**: a model that outputs a label and a score (here SAFE / INJECTION) instead of text. Small, fast, local.
 - **Threshold**: the score from which we block. Lower = safer but more false alarms.
 - **`@before_agent`**: middleware that runs once per run, before the first model call. With `can_jump_to=["end"]` it can return `jump_to: "end"` to finish the run without calling the model.
