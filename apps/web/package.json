@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test": "jest"
   },
   "dependencies": {
     "next": "^16.5.3",
@@ -13,8 +14,12 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@swc/core": "^1.16.31",
+    "@swc/jest": "^0.2.39",
+    "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
+    "jest": "^30.5.2",
     "typescript": "^7.1.2"
   }
 }
