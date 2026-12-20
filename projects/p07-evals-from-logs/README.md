@@ -50,3 +50,16 @@ make eval-gate                                                                  
 | Prompt bug "always SUPPORT" | 11/27 = 0.407, 2 down, 6 up | GATE: PASS: **missed**. Most v1 claims are true, so SUPPORT is often right, and the judge is too kind (passed "cancer" → SUPPORT) |
 
 **Known gap:** v1 has almost no claims whose right answer is CONTRADICT, so a "say yes to everything" bug scores *higher*. The fix is a v2 set with known-false claims (canaries) that must not get SUPPORT.
+
+## Chat picker (apps/web)
+
+The `apps/web` project picker calls this server on port 8001 (as in `projects.json`). Needs `.env` with `API_KEY` (the same key `apps/web` sends), Ollama running, and `chroma_db` (from `load_scifact.py`).
+
+```bash
+uv run --package p07-evals-from-logs uvicorn server:app --app-dir projects/p07-evals-from-logs --port 8001
+```
+
+| Check | Result |
+|---|---|
+| Server starts on port 8001 | ✅ `startup complete` |
+| `POST /chat/stream` (aspirin claim) | ✅ `data: {"thread_id": …}`, then `{"token": …}` per token, then `data: [DONE]` |
