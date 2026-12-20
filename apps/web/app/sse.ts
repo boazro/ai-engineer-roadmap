@@ -1,4 +1,4 @@
-import { SSE_DATA_PREFIX, SSE_DONE, SSE_EVENT_SEPARATOR } from "./constants";
+import { SSE_DATA_PREFIX, SSE_DONE, SSE_EVENT_SEPARATOR } from "./constants.ts";
 
 export type AgentEvent = { thread_id?: string; token?: string; error?: string };
 
