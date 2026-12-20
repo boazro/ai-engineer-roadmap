@@ -6,9 +6,17 @@ import { forwardToAgentServer } from "../../../network/forwardToAgentServer";
 export async function POST(request: Request, { params }: { params: Promise<{ project: string }> }) {
   const { project } = await params;
   const { port } = projects.find((p) => p.id === project)!;
-  const upstream = await forwardToAgentServer(`${AGENT_HOST}:${port}`, await request.text());
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers: { "Content-Type": SSE_CONTENT_TYPE },
-  });
+  let upstream: Response;
+  try {
+    upstream = await forwardToAgentServer(`${AGENT_HOST}:${port}`, await request.text());
+  } catch {
+    return Response.json(
+      { error: `The ${project} server is not running (port ${port}).` },
+      { status: 502 },
+    );
+  }
+  if (!upstream.ok) {
+    return Response.json({ error: `The ${project} server answered HTTP ${upstream.status}.` }, { status: upstream.status });
+  }
+  return new Response(upstream.body, { headers: { "Content-Type": SSE_CONTENT_TYPE } });
 }
