@@ -1,3 +1,4 @@
+import { describe, expect, it } from "@jest/globals";
 import { readEvents } from "../app/sse";
 
 function stream(...chunks: string[]) {
