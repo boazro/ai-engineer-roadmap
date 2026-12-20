@@ -1,5 +1,6 @@
 import projects from "../../../../projects.json";
 import { AGENT_HOST, SSE_CONTENT_TYPE } from "../../../constants";
+import { serverDownError, serverHttpError } from "../../../errors";
 import { forwardToAgentServer } from "../../../network/forwardToAgentServer";
 
 // Proxy: sends the question to the chosen project's server and passes the SSE stream through.
@@ -10,13 +11,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   try {
     upstream = await forwardToAgentServer(`${AGENT_HOST}:${port}`, await request.text());
   } catch {
-    return Response.json(
-      { error: `The ${project} server is not running (port ${port}).` },
-      { status: 502 },
-    );
+    return serverDownError(project, port);
   }
   if (!upstream.ok) {
-    return Response.json({ error: `The ${project} server answered HTTP ${upstream.status}.` }, { status: upstream.status });
+    return serverHttpError(project, upstream.status);
   }
   return new Response(upstream.body, { headers: { "Content-Type": SSE_CONTENT_TYPE } });
 }
