@@ -1,5 +1,6 @@
 [
   { "id": "p06", "name": "p06 production deploy", "port": 8000 },
   { "id": "p07", "name": "p07 evals from logs", "port": 8001 },
-  { "id": "p08", "name": "p08 semantic cache", "port": 8002 }
+  { "id": "p08", "name": "p08 semantic cache", "port": 8002 },
+  { "id": "p11", "name": "p11 indirect injection", "port": 8003 }
 ]
