@@ -20,10 +20,3 @@ A project that doesn't change the main agent (e.g. p05, which teaches one guarde
 
 - The main agent script in `projects/pNN-*` is named `rag_agent_vN.py` (p00 → `rag_agent_v0.py`, p01 → `rag_agent_v1.py`, ...).
 - When copying the agent forward into a new project, rename it to match the new project's number, e.g. `cp projects/p00-course-rag-agent/rag_agent_v0.py projects/p01-observability-baseline/rag_agent_v1.py`.
-
-## Client-side tests (`apps/web`)
-
-- Use Jest.
-- Each topic starts with `describe`.
-- Each test uses `it`, and its description always starts with "should ...".
-- Each test checks business behavior. The description says which business rule it covers, in business words only, with no technical terms.
