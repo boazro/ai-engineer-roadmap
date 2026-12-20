@@ -13,6 +13,7 @@ from agent import agent
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from langchain_core.messages import AIMessageChunk
 from pydantic import BaseModel, Field
 
 API_KEY = os.environ["API_KEY"]
@@ -43,7 +44,12 @@ async def chat_stream(body: ChatRequest) -> StreamingResponse:
             stream_mode="messages",
         ):
             # Only the model's text; tool calls and tool results have no text to show.
-            if meta.get("langgraph_node") == "model" and token.text:
+            if (
+                isinstance(token, AIMessageChunk)
+                and isinstance(meta, dict)
+                and meta.get("langgraph_node") == "model"
+                and token.text
+            ):
                 yield f"data: {json.dumps({'token': token.text})}\n\n"
         yield "data: [DONE]\n\n"
 
