@@ -1109,6 +1109,10 @@ See also [p11's DATA_POISONING_DEFENSES.md](../projects/p11-indirect-injection/D
 - **Cascade**: try the small model first; if its answer fails a check, ask the large one. Pays twice on the hard requests.
 - **Self-preference bias**: an LLM judge tends to score answers from its own model higher. Use a different judge model, or keep it in mind when the judge's model is one of the candidates.
 - **Cost per passing answer**: total cost / answers that pass. A fairer comparison than cost alone when quality differs.
+- **Proxy (route handler)**: a server route that forwards the browser's request to another server, adding secrets (the API key) on the way. The browser never sees them.
+- **SSE parsing**: events arrive as `data: ...` blocks separated by a blank line. A network chunk can end mid-event, so keep the unfinished tail in a buffer.
+- **Client component**: a React component marked `"use client"`. It runs in the browser, so it can hold state and handle clicks.
+- **`output: "standalone"`**: Next.js build that copies only what the server needs, so the Docker image stays small.
 
 ## Learning resources
 
