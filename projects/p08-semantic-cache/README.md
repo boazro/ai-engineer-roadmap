@@ -70,3 +70,18 @@ The judge sees no drop because the logs hold no near-opposite claims; the probes
 | oracle (best possible router) | 0.97 | 67% | 0.243 | 0.0084 | 34.8 | 56.9 |
 
 Pass with both: 8; only large: 20; only small: 1. The rules sent 3 messages to large (all 3 then passed), but 17 messages the rules called "simple" also needed large. Short questions aren't easy ones for a 3B model.
+
+## Chat picker (apps/web)
+
+The `apps/web` project picker calls this server on port 8002 (as in `projects.json`). Needs `.env` with `API_KEY` (the same key `apps/web` sends), Ollama running, and `chroma_db` (from `load_scifact.py`).
+
+```bash
+uv run --package p08-semantic-cache uvicorn server:app --app-dir projects/p08-semantic-cache --port 8002
+```
+
+| Check | Result |
+|---|---|
+| Server starts on port 8002 | ✅ `startup complete` |
+| `POST /chat/stream` (aspirin claim) | ✅ `data: {"thread_id": …}`, then `{"token": …}` per token, then `data: [DONE]` |
+
+With `CACHE_ENABLED=false`, p08 does not need Redis.
