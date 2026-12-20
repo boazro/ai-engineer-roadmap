@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## Workflow kit
+
+Shared workflow (review agents, ways of working, guards) comes from the `workflow-kit` plugin, kept in its own repo: https://github.com/boazro/ai-software-engineer-workflow-kit. Its guards read the limits in `.claude/guards.json` here.
+
 ## Starting a new project (pNN)
 
 Whenever the conversation starts a new project/chapter, open with these steps, in order:
