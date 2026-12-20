@@ -1,0 +1,7 @@
+{
+  "change-size": {
+    "maxFiles": 30,
+    "maxLines": 1200,
+    "ignore": ["*.lock", "package-lock.json", "pnpm-lock.yaml", "*.min.js", "dist/**", "build/**", ".claude/state/**"]
+  }
+}
