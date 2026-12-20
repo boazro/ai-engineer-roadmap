@@ -1,6 +1,4 @@
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { readEvents } from "../app/sse.ts";
+import { readEvents } from "../app/sse";
 
 function stream(...chunks: string[]) {
   return new ReadableStream({
@@ -17,12 +15,14 @@ async function collect(body: ReadableStream) {
   return events;
 }
 
-test("an event split across two chunks is parsed once", async () => {
-  const events = await collect(stream('data: {"tok', 'en":"hi"}\n\n'));
-  assert.deepEqual(events, [{ token: "hi" }]);
-});
+describe("Receiving the agent's answer", () => {
+  it("should show a word once, even when it arrives in pieces", async () => {
+    const events = await collect(stream('data: {"tok', 'en":"hi"}\n\n'));
+    expect(events).toEqual([{ token: "hi" }]);
+  });
 
-test("[DONE] is not yielded", async () => {
-  const events = await collect(stream('data: {"token":"a"}\n\ndata: [DONE]\n\n'));
-  assert.deepEqual(events, [{ token: "a" }]);
+  it("should not show anything extra when the answer is finished", async () => {
+    const events = await collect(stream('data: {"token":"a"}\n\ndata: [DONE]\n\n'));
+    expect(events).toEqual([{ token: "a" }]);
+  });
 });
