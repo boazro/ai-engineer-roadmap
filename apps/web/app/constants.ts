@@ -9,4 +9,4 @@ export const SSE_EVENT_SEPARATOR = "\n\n";
 export const SSE_DATA_PREFIX = "data: ";
 export const SSE_DONE = "[DONE]";
 
-export const AGENT_HOST = "http://localhost"; // agent servers run on this host; projects.json gives the port
+export const AGENT_HOST = process.env.AGENT_HOST ?? "http://localhost"; // compose sets the service name; projects.json gives the port
