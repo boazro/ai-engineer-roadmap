@@ -1,0 +1,43 @@
+# Client + p06 agent + Caddy (HTTPS). Run from this folder:
+#   docker compose up --build
+# Secrets come from .env next to this file (see .env.example).
+
+services:
+  web:
+    build: ../../apps/web
+    environment:
+      AGENT_HOST: http://p06  # the agent's service name on the compose network
+      API_KEY: ${API_KEY}
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_GITHUB_ID: ${AUTH_GITHUB_ID}
+      AUTH_GITHUB_SECRET: ${AUTH_GITHUB_SECRET}
+      ALLOWED_USERS: ${ALLOWED_USERS}
+      AUTH_TRUST_HOST: "true"  # Auth.js runs behind Caddy
+
+  p06:
+    build:
+      context: ../..
+      dockerfile: projects/p06-production-deploy/Dockerfile
+    environment:
+      API_KEY: ${API_KEY}
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}  # the model runs outside compose
+    stop_grace_period: 60s
+    volumes:
+      - ../../projects/p06-production-deploy/chroma_db:/app/projects/p06-production-deploy/chroma_db
+      - ../../data/local/scifact:/app/data/local/scifact:ro
+      - hf_cache:/home/app/.cache/huggingface
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+volumes:
+  hf_cache:
+  caddy_data:

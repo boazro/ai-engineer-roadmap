@@ -1,0 +1,4 @@
+# DOMAIN=localhost: Caddy uses its own local certs. A real domain gets a Let's Encrypt cert.
+{$DOMAIN} {
+	reverse_proxy web:3000
+}
